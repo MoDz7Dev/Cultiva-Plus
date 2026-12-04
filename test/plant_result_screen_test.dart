@@ -11,6 +11,7 @@ void main() {
       'familia': 'Araceae',
       'genero': 'Monstera',
       'score': 0.87,
+      'esCultivo': false,
     },
     'candidatos': [
       {'nombreCientifico': 'Monstera deliciosa', 'score': 0.87},
@@ -28,22 +29,26 @@ void main() {
     'resumen': 'Planta trepadora de hojas perforadas.',
   });
 
-  Widget app() => MaterialApp(
-    home: PlantResultScreen(
-      // Ruta inexistente a proposito: la pantalla usa su errorBuilder.
-      fotoPath: 'carpeta-que-no-existe/foto.jpg',
-      identificacion: identificacion,
-      detalle: detalle,
-    ),
-  );
+  Widget appCon(IdentificacionPlanta identificacion, DetallePlanta? detalle) {
+    return MaterialApp(
+      home: PlantResultScreen(
+        // Ruta inexistente a proposito: la pantalla usa su errorBuilder.
+        fotoPath: 'carpeta-que-no-existe/foto.jpg',
+        identificacion: identificacion,
+        detalle: detalle,
+      ),
+    );
+  }
 
-  testWidgets('muestra el nombre, la coincidencia y el resumen', (
+  testWidgets('muestra la identificacion, la coincidencia y el resumen', (
     tester,
   ) async {
-    await tester.pumpWidget(app());
+    await tester.pumpWidget(appCon(identificacion, detalle));
     await tester.pump();
 
-    expect(find.text('Costilla de Adán'), findsOneWidget);
+    // El nombre común de Pl@ntNet (ya en español) manda sobre el de Trefle.
+    // Aparece también como "Género", por eso findsWidgets.
+    expect(find.text('Monstera'), findsWidgets);
     expect(find.text('Monstera deliciosa'), findsWidgets);
     expect(find.text('87% de coincidencia'), findsOneWidget);
     expect(find.text('Planta trepadora de hojas perforadas.'), findsOneWidget);
@@ -52,8 +57,24 @@ void main() {
     expect(find.text('Monstera adansonii'), findsOneWidget);
   });
 
+  testWidgets('usa el nombre de Trefle si Pl@ntNet no trae nombre comun', (
+    tester,
+  ) async {
+    final sinNombreComun = IdentificacionPlanta.fromJson({
+      'mejor': {'nombreCientifico': 'Monstera deliciosa', 'score': 0.8},
+      'candidatos': [
+        {'nombreCientifico': 'Monstera deliciosa', 'score': 0.8},
+      ],
+    });
+
+    await tester.pumpWidget(appCon(sinNombreComun, detalle));
+    await tester.pump();
+
+    expect(find.text('Costilla de Adán'), findsOneWidget);
+  });
+
   testWidgets('el boton Aceptar da confirmacion al usuario', (tester) async {
-    await tester.pumpWidget(app());
+    await tester.pumpWidget(appCon(identificacion, detalle));
     await tester.pump();
 
     // El boton queda debajo del pliegue: hay que desplazar la ficha.

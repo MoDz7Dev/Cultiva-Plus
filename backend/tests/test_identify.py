@@ -108,3 +108,47 @@ def test_plants_devuelve_404_si_trefle_no_conoce_la_especie() -> None:
         respuesta = cliente.get("/plants/Especie inexistente")
 
     assert respuesta.status_code == 404
+
+
+def test_identify_pide_los_nombres_comunes_en_espanol() -> None:
+    """Sin `lang=es`, Pl@ntNet devuelve los nombres en inglés ("Cassava")."""
+    espia = AsyncMock(
+        return_value={
+            "mejor": None,
+            "candidatos": [],
+            "restantes": 1,
+            "version": "2024-01-01",
+            "fuente": "Pl@ntNet",
+        }
+    )
+
+    with patch("app.routers.identify.plantnet.identificar_planta", new=espia):
+        cliente.post(
+            "/identify",
+            files={"image": ("foto.jpg", b"contenido-falso", "image/jpeg")},
+        )
+
+    assert espia.await_args.kwargs["idioma"] == "es"
+
+
+def test_identify_acepta_el_idioma_y_el_proyecto() -> None:
+    espia = AsyncMock(
+        return_value={
+            "mejor": None,
+            "candidatos": [],
+            "restantes": 1,
+            "version": "2024-01-01",
+            "fuente": "Pl@ntNet",
+        }
+    )
+
+    with patch("app.routers.identify.plantnet.identificar_planta", new=espia):
+        respuesta = cliente.post(
+            "/identify",
+            files={"image": ("foto.jpg", b"contenido-falso", "image/jpeg")},
+            data={"lang": "fr", "project": "useful"},
+        )
+
+    assert respuesta.status_code == 200
+    assert espia.await_args.kwargs["idioma"] == "fr"
+    assert espia.await_args.kwargs["proyecto"] == "useful"

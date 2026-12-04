@@ -2,6 +2,10 @@
 
 Documentación: https://my.plantnet.org/doc/openapi
 Endpoint usado: POST {base}/v2/identify/{project}   (project = "all")
+
+Usamos `lang=es` para que Pl@ntNet devuelva los nombres comunes en ESPAÑOL.
+Sin ese parámetro los devuelve en inglés/francés ("Cassava", "Manioc"), que
+es justo lo que no quería ver un agricultor.
 """
 
 from __future__ import annotations
@@ -10,9 +14,18 @@ import httpx
 from fastapi import HTTPException
 
 from ..config import get_settings
+from ..data import nombres_cultivos
 
 # Órganos que entiende Pl@ntNet. "auto" deja que la API decida.
 ORGANOS_VALIDOS = {"leaf", "flower", "fruit", "bark", "habit", "auto"}
+
+# Proyectos de Pl@ntNet. "all" cubre todo; "useful" se limita a plantas
+# útiles (probado: da los mismos aciertos en cultivos y peores en frutales,
+# así que el valor por defecto es "all").
+PROYECTOS_VALIDOS = {"all", "useful", "weeds", "k-world-flora"}
+
+# Idioma por defecto de los nombres comunes.
+IDIOMA_POR_DEFECTO = "es"
 
 
 def _texto_o_none(valor: object) -> str | None:
@@ -25,6 +38,8 @@ async def identificar_planta(
     nombre_archivo: str = "planta.jpg",
     organo: str = "auto",
     tipo_contenido: str = "image/jpeg",
+    idioma: str = IDIOMA_POR_DEFECTO,
+    proyecto: str = "all",
 ) -> dict:
     """Envía una foto a Pl@ntNet y devuelve el resultado ya normalizado.
 
@@ -46,8 +61,15 @@ async def identificar_planta(
     if not tipo_contenido.startswith("image/"):
         tipo_contenido = "image/jpeg"
 
-    url = f"{settings.plantnet_base_url}/v2/identify/all"
-    params = {"api-key": settings.plantnet_api_key}
+    proyecto = (proyecto or "all").lower()
+    if proyecto not in PROYECTOS_VALIDOS:
+        proyecto = "all"
+
+    idioma = (idioma or IDIOMA_POR_DEFECTO).lower()
+
+    url = f"{settings.plantnet_base_url}/v2/identify/{proyecto}"
+    # `lang` es lo que hace que commonNames venga en español.
+    params = {"api-key": settings.plantnet_api_key, "lang": idioma}
     # Pl@ntNet espera un valor de "organs" por cada imagen enviada.
     data = {"organs": organo}
     files = {
@@ -98,7 +120,17 @@ def _normalizar(payload: dict) -> dict:
         especie = item.get("species") or {}
         genero = (especie.get("genus") or {}).get("scientificNameWithoutAuthor")
         familia = (especie.get("family") or {}).get("scientificNameWithoutAuthor")
-        comunes = especie.get("commonNames") or []
+        comunes = [c for c in (especie.get("commonNames") or []) if c]
+
+        cientifico = (
+            especie.get("scientificNameWithoutAuthor")
+            or especie.get("scientificName")
+            or ""
+        )
+
+        # Nombre que verá el agricultor: primero el diccionario propio
+        # (Yuca, Papa, Zanahoria...) y si no, el nombre español de Pl@ntNet.
+        nombre, otros = nombres_cultivos.elegir_nombre(cientifico, comunes)
 
         imagenes: list[dict] = []
         for imagen in item.get("images") or []:
@@ -114,10 +146,10 @@ def _normalizar(payload: dict) -> dict:
 
         candidatos.append(
             {
-                "nombreComun": comunes[0] if comunes else None,
-                "nombreCientifico": especie.get("scientificNameWithoutAuthor")
-                or especie.get("scientificName")
-                or "",
+                "nombreComun": nombre,
+                "nombresComunes": otros,
+                "esCultivo": nombres_cultivos.es_cultivo(cientifico),
+                "nombreCientifico": cientifico,
                 "familia": familia,
                 "genero": genero,
                 "score": float(item.get("score") or 0.0),

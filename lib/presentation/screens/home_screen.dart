@@ -1,14 +1,66 @@
 import 'package:cultiva_plus/config/theme/app_theme.dart';
 import 'package:cultiva_plus/presentation/screens/scan_screen.dart';
+import 'package:cultiva_plus/presentation/widgets/carousel_slider.dart';
+import 'package:cultiva_plus/presentation/widgets/onboarding_illustrations.dart';
+import 'package:cultiva_plus/presentation/widgets/welcome_slide.dart';
 import 'package:flutter/material.dart';
 
-class HomeScreen extends StatelessWidget {
+/// Pantalla de presentación (onboarding) de Cultiva+.
+///
+/// - Diapositivas 1 y 2: presentaciones animadas de lo que hace la app.
+/// - Diapositiva 3: portada de bienvenida con el botón "Escanea".
+///
+/// Los puntitos indicadores se ocultan en la última diapositiva para que la
+/// portada se vea tal cual el diseño original.
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
   @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  static const List<SlideData> _slides = [
+    SlideData(
+      type: SlideContentType.intro,
+      title: 'Identifica tu planta',
+      subtitle:
+          'Apunta la cámara, toma una foto y Cultiva+ te dice al instante qué planta es.',
+      illustration: IntroIllustration.scan,
+    ),
+    SlideData(
+      type: SlideContentType.intro,
+      title: 'Cuídala con datos',
+      subtitle:
+          'Riego, luz y abono recomendados para cada planta. Sin adivinar.',
+      illustration: IntroIllustration.care,
+    ),
+    SlideData(type: SlideContentType.welcome),
+  ];
+
+  int _currentIndex = 0;
+
+  /// true cuando estamos en la última diapositiva (la portada).
+  bool get _esPortada => _currentIndex == _slides.length - 1;
+
+  void _onPageChanged(int index) {
+    setState(() {
+      _currentIndex = index;
+    });
+  }
+
+  void _abrirEscaner() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const ScanScreen()),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
-    // Utilizado para conocer las dimensiones del dispositivo
-    final size = MediaQuery.sizeOf(context);
+    // Alto de la barra de navegación del sistema (gestos o 3 botones): los
+    // puntitos se dibujan por encima de ella, no debajo.
+    final barraSistema = MediaQuery.viewPaddingOf(context).bottom;
 
     return Scaffold(
       backgroundColor: kBackgroundColor,
@@ -16,161 +68,45 @@ class HomeScreen extends StatelessWidget {
         bottom: false,
         child: Stack(
           children: [
-            /*Positioned(
-              top: 0,
-              left: -50,
-              child: Transform.rotate(
-                angle: 0.9,
-                child: Image.asset('assets/images/plantita_gris.png', width: 250),
-              )
-            ),
-            Positioned(
-              top: 100,
-              left: 230,
-              child: Transform.rotate(
-                angle: -0.4,
-                child: Image.asset('assets/images/plantita_gris.png', width: 250,),
-              )
-            ),
-            Positioned(
-              top: 300,
-              left: -50,
-              child: Transform.rotate(
-                angle: 0.3,
-                child: Image.asset('assets/images/plantita_gris.png', width: 250),
-              )
-            ),*/
-            Positioned(
-              top: 20,
-              left: 30,
-              child: Image.asset(
-                'assets/images/cultiva_+.png',
-                width: size.width * 0.85,
-              ),
-            ),
-            Positioned(
-              bottom: size.height * 0.20,
-              left: -14,
-              child: Transform.rotate(
-                angle: 0.25,
-                child: Image.asset(
-                  'assets/images/plantita_verde.png',
-                  width: size.width * 1,
-                  color: Colors.white,
+            // El carrusel ocupa todo el espacio disponible.
+            Positioned.fill(
+              child: CarouselSlider(
+                slides: _slides,
+                onPageChanged: _onPageChanged,
+                welcomeBuilder: (activo) => WelcomeSlide(
+                  onScanPressed: _abrirEscaner,
+                  isActive: activo,
                 ),
               ),
             ),
-            //?==== TARJETA INFERIOR ====
+            // Puntitos indicadores anclados ABAJO (se ocultan en la portada).
             Positioned(
-              bottom: 0,
               left: 0,
               right: 0,
-              child: Container(
-                // Tarjeta que ocupa un 36 % de la altura de la pantalla.
-                height: size.height * 0.36,
-                padding: EdgeInsets.fromLTRB(
-                  28,
-                  28,
-                  28,
-                  28 + MediaQuery.paddingOf(context).bottom,
-                ),
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.only(
-                    topLeft: Radius.circular(40),
-                    topRight: Radius.circular(40),
+              bottom: 12 + barraSistema,
+              child: IgnorePointer(
+                child: AnimatedOpacity(
+                  duration: const Duration(milliseconds: 250),
+                  opacity: _esPortada ? 0 : 1,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: List.generate(
+                      _slides.length,
+                      (index) => AnimatedContainer(
+                        duration: const Duration(milliseconds: 300),
+                        margin: const EdgeInsets.symmetric(horizontal: 4),
+                        height: 8,
+                        width: _currentIndex == index ? 24 : 8,
+                        decoration: BoxDecoration(
+                          color: _currentIndex == index
+                              ? kPrimaryColor
+                              : const Color(0xFFBFC9C3),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-                // La altura es fija: en telefonos pequenos (o con el texto
-                // ampliado por accesibilidad) el contenido no cabe y el
-                // Column desbordaba. Con el scroll invertido el boton sigue
-                // visible abajo y el texto se puede desplazar.
-                child: SingleChildScrollView(
-                  reverse: true,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'Cuidar ¡Nunca fue tan fácil!',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.black,
-                        ),
-                      ),
-                      SizedBox(height: 5),
-                      Text(
-                        'Olvídate de adivinar cuándo regar o abonar. Analiza las necesidades de cada una de tus plantas para cuidarlas.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 16,
-                          color: Colors.grey[600],
-                          height: 1.5,
-                        ),
-                      ),
-                      SizedBox(height: 20),
-                      //Boton Escanea
-                      SizedBox(
-                        width: size.width * 0.44,
-                        height: 52,
-                        child: ElevatedButton(
-                          onPressed: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const ScanScreen(),
-                              ),
-                            );
-                          },
-                          style: ElevatedButton.styleFrom(
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(30),
-                            ),
-                            backgroundColor: kPrimaryColor,
-                            // Menos relleno lateral: en pantallas de 320 px el
-                            // icono + texto no cabian y el Row desbordaba.
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                          ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            spacing: 10,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.photo_camera,
-                                size: 25,
-                                color: Colors.white,
-                              ),
-                              Flexible(
-                                child: Text(
-                                  'Escanea',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 28),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              left: -size.width * 0.16,
-              bottom: size.height * 0.22,
-              child: Image.asset(
-                'assets/images/plantita.png',
-                height: size.width * 1.30,
-                fit: BoxFit.contain,
               ),
             ),
           ],

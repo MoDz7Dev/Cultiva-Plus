@@ -12,11 +12,26 @@ http.Response _json(Object cuerpo, int codigo) => http.Response.bytes(
   headers: {'content-type': 'application/json; charset=utf-8'},
 );
 
+/// Cliente falso: el backend contesta "listo" en `/health` (el servicio sondea
+/// esa ruta antes de cada peticion) y [respuesta] en cualquier otra ruta.
+http.Client _clienteFalso(http.Response respuesta) {
+  return MockClient((peticion) async {
+    if (peticion.url.path == '/health') {
+      return _json({
+        'estado': 'ok',
+        'plantnetConfigurado': true,
+        'trefleConfigurado': true,
+      }, 200);
+    }
+    return respuesta;
+  });
+}
+
 void main() {
   test('detalle() devuelve la ficha cuando el backend responde 200', () async {
     final servicio = PlantApiService(
-      cliente: MockClient(
-        (_) async => _json({
+      cliente: _clienteFalso(
+        _json({
           'nombreCientifico': 'Rosa canina',
           'nombreComun': 'Rosa silvestre',
           'luz': 'Pleno sol',
@@ -34,7 +49,7 @@ void main() {
 
   test('detalle() devuelve null cuando Trefle no conoce la especie', () async {
     final servicio = PlantApiService(
-      cliente: MockClient((_) async => _json({'detail': 'no existe'}, 404)),
+      cliente: _clienteFalso(_json({'detail': 'no existe'}, 404)),
     );
     addTearDown(servicio.dispose);
 
@@ -43,8 +58,8 @@ void main() {
 
   test('propaga el mensaje de error del backend', () async {
     final servicio = PlantApiService(
-      cliente: MockClient(
-        (_) async => _json({'detail': 'Se agoto la cuota diaria'}, 429),
+      cliente: _clienteFalso(
+        _json({'detail': 'Se agoto la cuota diaria'}, 429),
       ),
     );
     addTearDown(servicio.dispose);
@@ -60,14 +75,33 @@ void main() {
   });
 
   test('un 200 con JSON inesperado se reporta como error de la API', () async {
-    final servicio = PlantApiService(
-      cliente: MockClient((_) async => _json([1, 2, 3], 200)),
-    );
+    final servicio = PlantApiService(cliente: _clienteFalso(_json([1, 2, 3], 200)));
     addTearDown(servicio.dispose);
 
     await expectLater(
       servicio.detalle('Rosa canina'),
       throwsA(isA<PlantApiException>()),
+    );
+  });
+
+  test('verificarConexion() avisa cuando el backend no tiene claves', () async {
+    final servicio = PlantApiService(
+      cliente: MockClient(
+        (_) async =>
+            _json({'estado': 'ok', 'plantnetConfigurado': false}, 200),
+      ),
+    );
+    addTearDown(servicio.dispose);
+
+    await expectLater(
+      servicio.verificarConexion(),
+      throwsA(
+        isA<PlantApiException>().having(
+          (e) => e.mensaje,
+          'mensaje',
+          contains('PLANTNET_API_KEY'),
+        ),
+      ),
     );
   });
 }

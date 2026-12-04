@@ -47,12 +47,16 @@ class PlantResultScreen extends StatelessWidget {
     final bottomInset = MediaQuery.paddingOf(context).bottom;
 
     final mejor = identificacion.mejor;
+    // OJO con el orden: el nombre de Pl@ntNet ya viene en español y "de
+    // agricultor" ("Yuca", "Papa", "Zanahoria"), mientras que el de Trefle
+    // viene en INGLÉS ("Cassava"). Por eso Pl@ntNet tiene prioridad.
     final nombreComun = _primerNoVacio([
-      detalle?.nombreComun,
       mejor?.nombreComun,
+      detalle?.nombreComun,
     ], 'Planta identificada');
     final nombreCientifico =
         detalle?.nombreCientifico ?? mejor?.nombreCientifico ?? '—';
+    final otrosNombres = mejor?.nombresComunes ?? const <String>[];
 
     return Scaffold(
       // Blanco para que, al desplazar, no se vea el fondo gris detrás de la
@@ -74,7 +78,12 @@ class PlantResultScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _titulo(nombreComun, nombreCientifico),
+                  _titulo(
+                    nombreComun,
+                    nombreCientifico,
+                    otrosNombres,
+                    mejor?.esCultivo ?? false,
+                  ),
                   const SizedBox(height: 20),
                   _etiquetas(),
                   const SizedBox(height: 22),
@@ -212,27 +221,78 @@ class PlantResultScreen extends StatelessWidget {
   }
 
   // ─── Nombre común y científico ─────────────────────────────────────
-  Widget _titulo(String nombreComun, String nombreCientifico) {
+  Widget _titulo(
+    String nombreComun,
+    String nombreCientifico,
+    List<String> otrosNombres,
+    bool esCultivo,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          nombreComun,
-          style: const TextStyle(
-            fontSize: 26,
-            fontWeight: FontWeight.bold,
-            color: _texto,
-          ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: Text(
+                nombreComun,
+                style: const TextStyle(
+                  fontSize: 26,
+                  fontWeight: FontWeight.bold,
+                  color: _texto,
+                ),
+              ),
+            ),
+            if (esCultivo) ...[
+              const SizedBox(width: 10),
+              _insigniaCultivo(),
+            ],
+          ],
         ),
         const SizedBox(height: 4),
+        // El nombre científico va en cursiva: es la convención botánica.
         Text(
           nombreCientifico,
           style: const TextStyle(
             fontSize: 16,
             color: kPrimaryColor,
+            fontStyle: FontStyle.italic,
           ),
         ),
+        if (otrosNombres.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(
+            'También conocido como: ${otrosNombres.take(3).join(', ')}',
+            style: const TextStyle(fontSize: 13, color: _textoSuave),
+          ),
+        ],
       ],
+    );
+  }
+
+  /// Insignia que marca que la especie es un cultivo agrícola conocido.
+  Widget _insigniaCultivo() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: _fondoSuave,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: const Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.agriculture_outlined, size: 14, color: _verde),
+          SizedBox(width: 4),
+          Text(
+            'Cultivo',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: _verde,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -432,8 +492,10 @@ class PlantResultScreen extends StatelessWidget {
                 ),
                 const SizedBox(width: 10),
                 Expanded(
+                  // Nombre familiar ("Yuca") y, si no lo conocemos, el
+                  // nombre científico.
                   child: Text(
-                    c.nombreCientifico,
+                    c.nombreComun ?? c.nombreCientifico,
                     style: const TextStyle(fontSize: 14, color: _texto),
                   ),
                 ),

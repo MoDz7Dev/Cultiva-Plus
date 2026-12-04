@@ -143,8 +143,15 @@ cd backend
 
 Los tests de la app cubren el modelo de datos (`test/plant_identification_test.dart`),
 el cliente HTTP (`test/plant_api_service_test.dart`), la pantalla de resultado
-(`test/plant_result_screen_test.dart`) y la pantalla de inicio con su navegación
-(`test/widget_test.dart`, que además verifica que no haya *overflow* en pantallas pequeñas).
+(`test/plant_result_screen_test.dart`), el onboarding
+(`test/onboarding_test.dart`: recorre las tres diapositivas y termina en la
+portada con el botón **Escanea**) y la pantalla de inicio con su navegación
+(`test/widget_test.dart`, que además verifica que no haya *overflow* en
+pantallas pequeñas).
+
+> ⚠️ En los tests no se puede usar `pumpAndSettle()`: las ilustraciones del
+> onboarding se animan en bucle y nunca "se asientan". Avanza el tiempo con
+> `pump(Duration)`.
 
 ### Al momento de Cambios del Icono de la Aplicacion:
 ```bash
@@ -185,19 +192,24 @@ flutter run
 ```
 lib/
   main.dart                                        # punto de entrada (MaterialApp + tema)
-  config/api_config.dart                           # URL y tiempos del backend
+  config/api_config.dart                           # URLs y tiempos del backend
   config/theme/app_theme.dart                      # tema Material 3 y colores de marca
   data/models/plant_identification.dart            # modelos de la respuesta del API
   data/services/plant_api_service.dart             # cliente HTTP (/health, /identify, /plants)
-  presentation/screens/home_screen.dart            # pantalla de bienvenida
-  presentation/screens/scan_screen.dart            # cámara + galería + progreso del análisis
+  presentation/screens/home_screen.dart            # onboarding: 2 presentaciones + portada
+  presentation/screens/scan_screen.dart            # cámara + galería + identificación real
   presentation/screens/plant_result_screen.dart    # ficha con el resultado de la identificación
-  presentation/screens/planta_detail_screen.dart   # detalle de ejemplo (prototipo)
+  presentation/screens/planta_detail_screen.dart   # detalle de planta con datos de ejemplo
   presentation/screens/info_plant.dart             # prototipo de ficha de planta
   presentation/screens/plant_frames_screen.dart    # prototipo de catálogo
   presentation/screens/test_screen.dart            # entrada alternativa para ver un prototipo
-  presentation/widgets/                            # botones, tarjetas y diálogos reutilizables
+  presentation/widgets/carousel_slider.dart        # carrusel deslizable (SlideData)
+  presentation/widgets/intro_slide.dart            # diapositiva de presentación animada
+  presentation/widgets/onboarding_illustrations.dart # ilustraciones animadas (escaneo / cuidados)
+  presentation/widgets/welcome_slide.dart          # portada final con el botón "Escanea"
+  presentation/widgets/*                           # botones, tarjetas y diálogos reutilizables
 test/
+  onboarding_test.dart                             # carrusel de presentación
   widget_test.dart                                 # inicio + navegación + layout
   plant_identification_test.dart                   # modelos
   plant_api_service_test.dart                      # cliente HTTP
@@ -206,10 +218,44 @@ android/  ios/  web/                               # proyectos nativos
 backend/                                           # API FastAPI (Pl@ntNet + Trefle)
 ```
 
+## Pantalla de presentación (onboarding)
+
+Al abrir la app se muestra un carrusel de tres diapositivas, con el mismo
+patrón que Placa+ (páginas deslizables, puntitos indicadores y una acción
+final):
+
+| # | Contenido | Animación |
+| --- | --- | --- |
+| 1 | "Identifica tu planta" | visor **cuadrado** con la **cabeza de un tulipán rosa "gordito" que se abre ancho** por capas (5 pétalos en 3 capas, con rebote y respiración), esquinas de enfoque, línea de escaneo que barre la toma y badge de cámara que late |
+| 2 | "Cuídala con datos" | **plantita que crece** (tallo y hojas que se despliegan) y se mece **sólo ella** (la tierra queda quieta), con gotas de agua cayendo y pastillas flotantes de *Riego*, *Luz* y *Abono* |
+| 3 | Portada de bienvenida | entrada escalonada (logo → tarjeta → planta, **subiendo desde abajo**), **planta quieta** (dibujada por encima de la tarjeta, como el diseño original), **hojas blancas que se mecen y flotan**, halo verde que respira y botón **Escanea** sin zoom → `ScanScreen` |
+
+Las dos ilustraciones de las presentaciones están **dibujadas con
+`CustomPainter`** (no usan imágenes), así que escalan sin perder nitidez y se
+animan solas. El tulipán de la diapositiva 1 tiene su propio detalle de
+animación: los pétalos se abren **por capas** (trasera → intermedia →
+frontal) con `Curves.easeOutBack`, se **despliegan a lo ancho** y la flor
+respira con el vaivén.
+
+Detalles de implementación:
+
+- `CarouselSlider` recibe `slides` (presentaciones) y `welcomeBuilder` (la
+  portada, que recibe `isActive`), así que agregar una presentación nueva es
+  solo añadir un `SlideData`.
+- Cada `IntroSlide` reproduce su entrada (fundido + desplazamiento + escala)
+  cuando pasa a estar activa, y se reinicia al volver a ella.
+- Las ilustraciones sólo se animan mientras su diapositiva está visible
+  (`isActive`): el florecer/crecer se reproduce una vez por visita y el
+  vaivén va en bucle. Así no gastan CPU en las demás páginas.
+- Los puntitos se ocultan en la última diapositiva para que la portada se vea
+  igual que el diseño original, y se dibujan **por encima** de la barra de
+  navegación del sistema (`MediaQuery.viewPaddingOf(context).bottom`).
+
 ## Navegación actual
 
-`HomeScreen` → `ScanScreen` → `PlantResultScreen`, con `Navigator.push` y
-`MaterialPageRoute`. `ScanScreen` libera la cámara antes de navegar y la reabre al volver.
+`HomeScreen` (onboarding) → `ScanScreen` → `PlantResultScreen`, con
+`Navigator.push` y `MaterialPageRoute`. `ScanScreen` libera la cámara antes de
+navegar y la reabre al volver.
 
 ## Reglas para contribuir
 
@@ -233,6 +279,13 @@ backend/                                           # API FastAPI (Pl@ntNet + Tre
   `backend/README.md`).
 - **Rotar claves de API:** si en algún momento se subieron claves reales en
   `backend/.env.example`, hay que regenerarlas en Pl@ntNet y Trefle.
+- `assets/images/`: el logo que usa la UI es `cultiva_+.png` (1239×387). Antes
+  el código apuntaba a `cultiva+.png`, que no existía, así que el logo no se
+  dibujaba.
+- `backend/`: el API ya está implementado (`app/`), pero `pytest` solo corre
+  con el entorno virtual (`.\.venv\Scripts\python.exe -m pytest -q`).
+- Identificación de plantas: depende de las claves de Pl@ntNet y Trefle en
+  `backend/.env`.
 
 ## Recursos
 

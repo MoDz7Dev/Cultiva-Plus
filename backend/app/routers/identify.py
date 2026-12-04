@@ -17,6 +17,13 @@ async def identificar(
     organ: str = Form(
         "auto", description="Parte de la planta: auto | leaf | flower | fruit | bark | habit"
     ),
+    lang: str = Form(
+        "es", description="Idioma de los nombres comunes: es | en | fr"
+    ),
+    project: str = Form(
+        "all",
+        description="Modelo de Pl@ntNet: all | useful | weeds | k-world-flora",
+    ),
 ) -> IdentificacionRespuesta:
     """Recibe una imagen y devuelve las especies más probables."""
     settings = get_settings()
@@ -44,5 +51,7 @@ async def identificar(
         nombre_archivo=image.filename or "planta.jpg",
         organo=organ,
         tipo_contenido=tipo or "image/jpeg",
+        idioma=lang,
+        proyecto=project,
     )
     return IdentificacionRespuesta(**resultado)
