@@ -17,7 +17,16 @@ class ImagenReferencia(BaseModel):
 class CandidatoPlanta(BaseModel):
     """Una posible especie identificada."""
 
+    # Nombre reconocible para el agricultor ("Yuca", "Papa", "Zanahoria").
+    # Si es None, la app muestra el nombre científico como título.
     nombreComun: str | None = None
+
+    # Otros nombres comunes, para el "también conocido como".
+    nombresComunes: list[str] = Field(default_factory=list)
+
+    # True si es un cultivo agrícola conocido (para destacarlo en la app).
+    esCultivo: bool = False
+
     nombreCientifico: str
     familia: str | None = None
     genero: str | None = None

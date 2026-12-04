@@ -90,8 +90,47 @@ Puedes hacerlo con el script incluido, que se auto-eleva:
 | Método | Ruta | Descripción |
 | --- | --- | --- |
 | `GET` | `/health` | Estado del servicio y de las claves. |
-| `POST` | `/identify` | Multipart: `image` (archivo) + `organ` opcional. Devuelve las especies más probables. |
+| `POST` | `/identify` | Multipart: `image` (archivo) + `organ`, `lang` y `project` opcionales. Devuelve las especies más probables. |
 | `GET` | `/plants/{nombre}` | Ficha botánica de una especie por su nombre científico. |
+
+### Parámetros de `/identify`
+
+| Campo | Valores | Por defecto | Para qué |
+| --- | --- | --- | --- |
+| `image` | archivo | — | La foto de la planta. |
+| `organ` | `auto` · `leaf` · `flower` · `fruit` · `bark` · `habit` | `auto` | Qué parte de la planta fotografiaste. |
+| `lang` | `es` · `en` · `fr` | `es` | Idioma de los nombres comunes. |
+| `project` | `all` · `useful` · `weeds` · `k-world-flora` | `all` | Modelo de Pl@ntNet. |
+
+### Nombres de las plantas (importante)
+
+El público de Cultiva+ es el **agricultor**, así que la app no muestra el
+nombre científico como título:
+
+- Pl@ntNet se llama **siempre con `lang=es`**. Sin ese parámetro devuelve los
+  nombres en inglés/francés (`Cassava`, `Manioc`) y el agricultor no los
+  reconoce.
+- Encima se aplica el diccionario `app/data/nombres_cultivos.py`, que
+  sobrescribe los nombres de España por los de Latinoamérica
+  (`Patata` → **Papa**, `Cafeto arábico` → **Café**) y marca los cultivos
+  conocidos con `esCultivo: true`.
+
+Cada candidato devuelve:
+
+```json
+{
+  "nombreComun": "Yuca",
+  "nombresComunes": ["Guacamote", "Mandioca"],
+  "esCultivo": true,
+  "nombreCientifico": "Manihot esculenta",
+  "familia": "Euphorbiaceae",
+  "genero": "Manihot",
+  "score": 0.673
+}
+```
+
+`nombreComun` puede ser `null` si Pl@ntNet no conoce ningún nombre común para
+la especie; en ese caso la app muestra el nombre científico como título.
 
 ## 7. Pruebas
 

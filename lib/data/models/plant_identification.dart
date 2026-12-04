@@ -21,7 +21,16 @@ class ImagenReferencia {
 
 /// Una posible especie identificada.
 class CandidatoPlanta {
+  /// Nombre reconocible para el agricultor ("Yuca", "Papa", "Zanahoria").
+  /// Si es `null`, hay que mostrar [nombreCientifico] como título.
   final String? nombreComun;
+
+  /// Otros nombres comunes, para el "también conocido como".
+  final List<String> nombresComunes;
+
+  /// `true` si el backend sabe que es un cultivo agrícola conocido.
+  final bool esCultivo;
+
   final String nombreCientifico;
   final String? familia;
   final String? genero;
@@ -31,6 +40,8 @@ class CandidatoPlanta {
 
   const CandidatoPlanta({
     this.nombreComun,
+    this.nombresComunes = const [],
+    this.esCultivo = false,
     required this.nombreCientifico,
     this.familia,
     this.genero,
@@ -41,8 +52,11 @@ class CandidatoPlanta {
 
   factory CandidatoPlanta.fromJson(Map<String, dynamic> json) {
     final crudas = (json['imagenes'] as List?) ?? const [];
+    final otros = (json['nombresComunes'] as List?) ?? const [];
     return CandidatoPlanta(
       nombreComun: json['nombreComun'] as String?,
+      nombresComunes: otros.whereType<String>().toList(),
+      esCultivo: (json['esCultivo'] as bool?) ?? false,
       nombreCientifico: (json['nombreCientifico'] as String?) ?? '—',
       familia: json['familia'] as String?,
       genero: json['genero'] as String?,
