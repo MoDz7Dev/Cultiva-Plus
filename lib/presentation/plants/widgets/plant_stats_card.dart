@@ -1,5 +1,5 @@
+import 'package:cultiva_plus/presentation/plants/widgets/plant_action_button.dart';
 import 'package:flutter/material.dart';
-import 'plant_action_button.dart';
 
 class PlantStatsCard extends StatelessWidget {
   final String plantName;

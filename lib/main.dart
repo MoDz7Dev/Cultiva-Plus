@@ -1,6 +1,6 @@
 import 'package:cultiva_plus/config/theme/app_theme.dart';
-import 'package:cultiva_plus/presentation/screens/home_screen.dart';
-import 'package:cultiva_plus/presentation/widgets/app_shell.dart';
+import 'package:cultiva_plus/presentation/common/widgets/layout/app_shell.dart';
+import 'package:cultiva_plus/presentation/onboarding/screens/home_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 

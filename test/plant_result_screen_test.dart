@@ -1,5 +1,5 @@
 import 'package:cultiva_plus/data/models/plant_identification.dart';
-import 'package:cultiva_plus/presentation/screens/plant_result_screen.dart';
+import 'package:cultiva_plus/presentation/plants/screens/plant_result_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

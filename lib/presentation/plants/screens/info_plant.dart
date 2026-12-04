@@ -1,6 +1,6 @@
+import 'package:cultiva_plus/presentation/plants/widgets/plant_header.dart';
+import 'package:cultiva_plus/presentation/plants/widgets/plant_stats_card.dart';
 import 'package:flutter/material.dart';
-import '../widgets/plant_header.dart';
-import '../widgets/plant_stats_card.dart';
 
 class InfoPlant extends StatelessWidget {
   const InfoPlant({super.key});

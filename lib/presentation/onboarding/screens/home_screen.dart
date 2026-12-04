@@ -1,8 +1,8 @@
 import 'package:cultiva_plus/config/theme/app_theme.dart';
-import 'package:cultiva_plus/presentation/screens/scan_screen.dart';
-import 'package:cultiva_plus/presentation/widgets/carousel_slider.dart';
-import 'package:cultiva_plus/presentation/widgets/onboarding_illustrations.dart';
-import 'package:cultiva_plus/presentation/widgets/welcome_slide.dart';
+import 'package:cultiva_plus/presentation/onboarding/widgets/carousel_slider.dart';
+import 'package:cultiva_plus/presentation/onboarding/widgets/onboarding_illustrations.dart';
+import 'package:cultiva_plus/presentation/onboarding/widgets/welcome_slide.dart';
+import 'package:cultiva_plus/presentation/scan/screens/scan_screen.dart';
 import 'package:flutter/material.dart';
 
 /// Pantalla de presentación (onboarding) de Cultiva+.

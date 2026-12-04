@@ -1,3 +1,4 @@
+import 'package:cultiva_plus/config/theme/app_colors.dart';
 import 'package:flutter/material.dart';
 
 class PlantHeader extends StatelessWidget {
@@ -23,7 +24,7 @@ class PlantHeader extends StatelessWidget {
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Color(0xFFF1F8E9), Color(0xFFDCEDC8)], // Blanco a verde claro
+              colors: [Color(0xFFF1F8E9), kPaleGreenColor], // Blanco a verde claro
             ),
           ),
         ),

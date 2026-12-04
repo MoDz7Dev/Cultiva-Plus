@@ -1,8 +1,14 @@
+/// Punto de entrada SOLO para desarrollo: abre directamente la ficha de
+/// ejemplo (`InfoPlant`) sin pasar por la cámara.
+///
+/// Se ejecuta con `flutter run -t lib/presentation/dev/test_screen.dart`.
+/// NO forma parte de la app real (el entry point es `lib/main.dart`).
+library;
+
 import 'package:cultiva_plus/config/theme/app_theme.dart';
-//import 'package:cultiva_plus/presentation/screens/home_screen.dart';
-//import 'package:cultiva_plus/presentation/screens/info_plant.dart';
-import 'package:cultiva_plus/presentation/screens/info_plant.dart';
-import 'package:cultiva_plus/presentation/widgets/app_shell.dart';
+//import 'package:cultiva_plus/presentation/onboarding/screens/home_screen.dart';
+import 'package:cultiva_plus/presentation/common/widgets/layout/app_shell.dart';
+import 'package:cultiva_plus/presentation/plants/screens/info_plant.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -32,11 +38,11 @@ void main() {
     ),
     
   );
-  runApp(MyApp());
+  runApp(const TestApp());
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class TestApp extends StatelessWidget {
+  const TestApp({super.key});
 
   @override
   Widget build(BuildContext context) {

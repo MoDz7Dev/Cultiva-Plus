@@ -1,5 +1,5 @@
-import 'package:cultiva_plus/presentation/screens/home_screen.dart';
-import 'package:cultiva_plus/presentation/screens/scan_screen.dart';
+import 'package:cultiva_plus/presentation/onboarding/screens/home_screen.dart';
+import 'package:cultiva_plus/presentation/scan/screens/scan_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

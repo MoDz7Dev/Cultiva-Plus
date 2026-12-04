@@ -1,12 +1,13 @@
+import 'package:cultiva_plus/config/theme/app_colors.dart';
 import 'package:flutter/material.dart';
 
 class CustomButtonText extends StatelessWidget {
   const CustomButtonText({
     super.key,
     this.icon = Icons.eco,
-    this.iconColor = const Color(0xFFFFFFFF),
-    this.backgroundColor = const Color(0xFF21955D),
-    this.shadowColor = const Color(0xFF000000),
+    this.iconColor = Colors.white,
+    this.backgroundColor = kPrimaryColor,
+    this.shadowColor = Colors.black,
     required this.text,
     required this.isSelected,
     required this.onPressed,

@@ -1,3 +1,4 @@
+import 'package:cultiva_plus/config/theme/app_colors.dart';
 import 'package:flutter/material.dart';
 
 class CustomButton extends StatelessWidget {
@@ -7,8 +8,8 @@ class CustomButton extends StatelessWidget {
     required this.onPressed,
     this.sizeIcon,
     this.sizeButton,
-    this.backgroundColor = const Color(0xFF21955D),
-    this.iconColor = const Color(0xFFFFFFFF),
+    this.backgroundColor = kPrimaryColor,
+    this.iconColor = Colors.white,
   });
 
   final IconData? icon;

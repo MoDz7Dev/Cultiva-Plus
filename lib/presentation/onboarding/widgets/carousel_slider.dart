@@ -1,6 +1,6 @@
 import 'package:cultiva_plus/config/theme/app_theme.dart';
-import 'package:cultiva_plus/presentation/widgets/intro_slide.dart';
-import 'package:cultiva_plus/presentation/widgets/onboarding_illustrations.dart';
+import 'package:cultiva_plus/presentation/onboarding/widgets/intro_slide.dart';
+import 'package:cultiva_plus/presentation/onboarding/widgets/onboarding_illustrations.dart';
 import 'package:flutter/material.dart';
 
 /// Tipo de contenido de una diapositiva del carrusel.

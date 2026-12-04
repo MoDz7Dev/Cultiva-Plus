@@ -1,12 +1,16 @@
 import 'package:camera/camera.dart';
-//import 'package:cultiva_plus/presentation/screens/info_plant.dart';
-import 'package:cultiva_plus/presentation/widgets/button_common.dart';
-import 'package:cultiva_plus/presentation/widgets/button_selection.dart';
-import 'package:cultiva_plus/presentation/widgets/cristal_card.dart';
-import 'package:cultiva_plus/presentation/widgets/dialog_emergent.dart';
+//import 'package:cultiva_plus/presentation/plants/screens/info_plant.dart';
 import 'package:cultiva_plus/data/models/plant_identification.dart';
 import 'package:cultiva_plus/data/services/plant_api_service.dart';
-import 'package:cultiva_plus/presentation/screens/plant_result_screen.dart';
+import 'package:cultiva_plus/presentation/common/widgets/dialogs/aviso_scan_dialog.dart';
+import 'package:cultiva_plus/presentation/common/widgets/dialogs/consejos_scan_dialog.dart';
+import 'package:cultiva_plus/presentation/plants/screens/plant_result_screen.dart';
+import 'package:cultiva_plus/presentation/scan/models/analysis_step.dart';
+import 'package:cultiva_plus/presentation/scan/widgets/analysis_progress.dart';
+import 'package:cultiva_plus/presentation/scan/widgets/scan_capture_bar.dart';
+import 'package:cultiva_plus/presentation/scan/widgets/scan_hud.dart';
+import 'package:cultiva_plus/presentation/scan/widgets/scan_status_overlay.dart';
+import 'package:cultiva_plus/presentation/scan/widgets/scanner_frame.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';   // PlatformException (galeria)
 import 'package:image_picker/image_picker.dart';   // galeria del telefono
@@ -19,8 +23,6 @@ class ScanScreen extends StatefulWidget {
   @override
   State<ScanScreen> createState() => _ScanScreenState();
 }
-/// Pasos del analisis que se muestran bajo la caja de captura.
-enum PasoAnalisis { imagen, buscando, analizando, listo } //-> agregar mas si se agrega mas texto
 
 class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver, TickerProviderStateMixin {
   // ─── Campos de estado ───────────────────────────────────────────
@@ -589,69 +591,15 @@ class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver, Ti
     );
   }
 
-  /// Una fila de la lista de progreso.
-  ///   completo  -> check verde
-  ///   activo    -> spinner blanco
-  ///   pendiente -> circulo gris
-  Widget _filaPaso(String titulo, bool completo, bool activo) {
-    final Color colorTexto = completo || activo
-        ? Colors.white
-        : Colors.white.withValues(alpha: 0.45);
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 6,
-        children: [
-          SizedBox(
-            width: 22,
-            height: 22,
-            child: completo
-                ? TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0, end: 1),
-                    duration: const Duration(milliseconds: 300),
-                    curve: Curves.elasticOut,     // rebote de "logrado"
-                    builder: (context, v, child) =>
-                        Transform.scale(scale: v, child: child),
-                    child: const Icon(
-                      Icons.check_circle,
-                      color: Color(0xFF7CFFB2),
-                      size: 22,
-                    ),
-                  )
-                : activo
-                    ? const CircularProgressIndicator(
-                        strokeWidth: 2.5,
-                        color: Colors.white,
-                      )
-                    : Icon(
-                        Icons.circle_outlined,
-                        size: 22,
-                        color: Colors.white.withValues(alpha: 0.35),
-                      ),
-          ),
-          const SizedBox(width: 10),
-          Text(
-            titulo,
-            style: TextStyle(
-              color: colorTexto,
-              fontSize: 18,
-              fontWeight: completo ? FontWeight.w600 : FontWeight.w400,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-
-
   // ─── UI ────────────────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
     final controller = _controller;
     final size = MediaQuery.sizeOf(context);
+
+    // La barra de captura solo tiene sentido con la cámara ya inicializada.
+    final bool camaraLista =
+        controller != null && controller.value.isInitialized;
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -672,7 +620,11 @@ class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver, Ti
           else
             const Positioned.fill(
               child: Center(
-                child: Icon(Icons.photo_camera, size: 70, color: Colors.white24),
+                child: Icon(
+                  Icons.photo_camera,
+                  size: 70,
+                  color: Colors.white24,
+                ),
               ),
             ),
 
@@ -682,7 +634,7 @@ class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver, Ti
               child: Image.file(
                 File(_rutaFoto!),
                 fit: BoxFit.cover,
-                gaplessPlayback: true,   // evita el flash blanco al decodificar
+                gaplessPlayback: true, // evita el flash blanco al decodificar
               ),
             ),
 
@@ -692,67 +644,20 @@ class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver, Ti
           // galeria, no tapa el escaneo con un spinner.
           if ((_cargando || _error != null) && !_analizando)
             Positioned.fill(
-              child: Container(
-                color: Colors.black54,
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: _cargando
-                        ? const CircularProgressIndicator(color: Colors.white)
-                        : Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Icon(Icons.no_photography,
-                                  size: 70, color: Colors.white),
-                              const SizedBox(height: 16),
-                              Text(
-                                _error!,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                    color: Colors.white, fontSize: 16),
-                              ),
-                              const SizedBox(height: 24),
-                              FilledButton.icon(
-                                onPressed: _reintentar,
-                                icon: const Icon(Icons.refresh),
-                                label: const Text('Reintentar'),
-                              ),
-                            ],
-                          ),
-                  ),
-                ),
+              child: ScanStatusOverlay(
+                loading: _cargando,
+                error: _error,
+                onRetry: _reintentar,
               ),
             ),
 
-
-          // ─── Progreso del analisis  ───
+          // ─── Progreso del analisis ───
           if (_rutaFoto != null)
             Positioned(
               bottom: size.height * 0.09,
               left: 0,
               right: 0,
-              child: SafeArea(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _filaPaso(
-                      'Analizando Imagen',
-                      _paso != PasoAnalisis.imagen,
-                      _paso == PasoAnalisis.imagen,
-                    ),
-                    _filaPaso(
-                      'Identificando Planta',
-                      _paso == PasoAnalisis.analizando || _paso == PasoAnalisis.listo,
-                      _paso == PasoAnalisis.buscando,
-                    ),
-                    _filaPaso(
-                      'Analizando planta',
-                      _paso == PasoAnalisis.listo,
-                      _paso == PasoAnalisis.analizando,
-                    ),
-                  ],
-                ),
-              ),
+              child: SafeArea(child: AnalysisProgress(paso: _paso)),
             ),
 
           // CULTIVA +
@@ -760,7 +665,10 @@ class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver, Ti
             top: 12,
             left: size.width * 0.34,
             child: SafeArea(
-              child: Image.asset('assets/images/cultiva_+_blanco.png', width: size.width * 0.35,)
+              child: Image.asset(
+                'assets/images/cultiva_+_blanco.png',
+                width: size.width * 0.35,
+              ),
             ),
           ),
 
@@ -774,248 +682,43 @@ class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver, Ti
                 // Altura de la caja: ajústala si tus esquinas son más
                 // altas o bajas (mira cuánto mide el PNG en proporcion).
                 height: size.width * 0.90,
-                child: Stack(
-                  children: [
-                    // 1) Las esquinas de la caja.
-                    Positioned.fill(
-                      child: Image.asset(
-                        'assets/images/capturador_delgado.png',
-                        fit: BoxFit.fill,
-                      ),
-                    ),
-
-                    // 2) La linea del escaner, recortada a la caja.
-                    if (_analizando)
-                      Positioned.fill(
-                        child: ClipRect(
-                          child: AnimatedBuilder(
-                            animation: _lineaAnim,
-                            builder: (context, child) {
-                              // 0.0 = arriba · 1.0 = abajo
-                              final y = _lineaAnim.value;
-                              return Align(
-                                alignment: Alignment(0, y * 2 - 1),
-                                child: child,
-                              );
-                            },
-                            child: Container(
-                              height: 5,
-                              margin: const EdgeInsets.symmetric(horizontal: 10),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(2),
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [
-                                    const Color(0xFFFBFCFB).withValues(alpha: 0.0),
-                                    const Color(0xFFB0F1CB).withValues(alpha: 0.35),
-                                    const Color(0xFFFDFFFE),
-                                  ],
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: const Color(0xFFFDFFFE).withValues(alpha: 0.9),
-                                    blurRadius: 18,
-                                    spreadRadius: 3,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
+                child: ScannerFrame(
+                  scanning: _analizando,
+                  lineAnimation: _lineaAnim,
                 ),
               ),
             ),
           ),
 
-          // ═══ HUD animado (caja, panel, botones, logo y disparador) ═══
-          // Capas de dentro hacia fuera:
-          //   AnimatedBuilder -> escucha la animacion
-          //   Opacity + Transform.translate -> se desvanece y baja
-          //   IgnorePointer -> deja de recibir toques al estar oculto
+          // ═══ HUD animado (panel de cristal, botones y disparador) ═══
           Positioned.fill(
-            child: AnimatedBuilder(
+            child: ScanHud(
               animation: _hudOffset,
-              builder: (context, child) {
-                final t = _hudOffset.value;   // 0 = oculto · 1 = visible
-                return Opacity(
-                  opacity: t,
-                  child: Transform.translate(
-                    // El HUD baja un 12% de la pantalla al ocultarse.
-                    offset: Offset(0, (1 - t) * size.height * 0.12),
-                    child: child,
-                  ),
-                );
+              visible: _hudVisible,
+              onBack: () async {
+                // Capturado ANTES del await.
+                final navigator = Navigator.of(context);
+                // Cerramos la cámara explícitamente ANTES de navegar.
+                await _cerrarCamara();
+                // Ahora sí salimos.
+                navigator.maybePop();
               },
-              // El hijo se construye una sola vez y se reutiliza
-              // en cada frame de la animacion.
-              child: IgnorePointer(
-                // CRITICO: sin esto, con el HUD invisible los botones
-                // siguen recibiendo pulsaciones.
-                ignoring: !_hudVisible,
-                child: Stack(
-                  children: [
-          Positioned(
-            bottom: 0,
-            left: -30,
-            right: -30,
-            child: TarjetaCristal(
-              child:Container(
-                height: size.height * 0.17,
-              )
-            )
-          ),
-          // Botón de volver, flotando sobre el preview.
-          Positioned(
-            top: 15,
-            left: 10,
-            child: SafeArea(
-              child: CustomButton(
-                icon: Icons.arrow_back_ios_new,
-                backgroundColor: Colors.transparent,
-                sizeIcon: 25,
-                sizeButton: 55,
-                onPressed: () async {
-                  final navigator = Navigator.of(context);   // capturado ANTES del await
-                  // Cerramos la cámara explícitamente ANTES de navegar
-                  await _cerrarCamara();
-                  // Ahora sí salimos
-                  navigator.maybePop(); 
-                },
-              ),
+              onInfo: () => ConsejosScanDialog.show(context),
+              captureBar: camaraLista
+                  ? ScanCaptureBar(
+                      opcionSeleccionada: _opcionSeleccionada,
+                      onOpcionSeleccionada: (i) =>
+                          setState(() => _opcionSeleccionada = i),
+                      onGaleria: _elegirDeGaleria,
+                      onTomarFoto: _tomarFoto,
+                      onFlash: _alternarFlash,
+                      capturando: _capturando,
+                      abriendoGaleria: _abriendoGaleria,
+                      flashEncendido: _flashEncendido,
+                    )
+                  : null,
             ),
           ),
-          Positioned(
-            top: 15,
-            left: size.width * 0.85,
-            child: SafeArea(
-              child: CustomButton(
-                icon: Icons.info,
-                backgroundColor: Colors.transparent,
-                sizeIcon: 30,
-                sizeButton: 55,
-                onPressed: () async {
-                  ConsejosScanDialog.show(context);
-                },
-              ),
-            ),
-          ),
-
-          // Barra inferior con el disparador.
-          if (controller != null && controller.value.isInitialized)
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 5),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text(
-                        'Encuadra tu planta',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      const SizedBox(height: 60),
-                      // -----FILA DE OPCIONES ----
-                      SizedBox(
-                        height: 50,
-                        child: SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          physics: const BouncingScrollPhysics(), // Rebote estilo IOS
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          child: Row(
-                            spacing: 5,
-                            children: [
-                              CustomButtonText(text: 'Identificar Planta', isSelected: _opcionSeleccionada == 0,onPressed: () => setState(() => _opcionSeleccionada = 0),),
-                              CustomButtonText(text: 'Hierba', isSelected: _opcionSeleccionada == 1,onPressed: () => setState(() => _opcionSeleccionada = 1),),
-                              CustomButtonText(text: 'Arbol', isSelected: _opcionSeleccionada == 2,onPressed: () => setState(() => _opcionSeleccionada = 2),),
-                              CustomButtonText(text: 'Seta', isSelected: _opcionSeleccionada == 3,onPressed: () => setState(() => _opcionSeleccionada = 3),),
-                            ],
-                          ),
-                        ),
-                      ),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        spacing: 55,
-                        children: [
-                          Column(
-                            children: [
-                              CustomButton(
-                                icon: Icons.photo_library,
-                                // Abre la galeria para escanear una foto guardada.
-                                onPressed: _elegirDeGaleria,
-                                sizeIcon: 34,
-                                sizeButton: 50,
-                                backgroundColor: Colors.transparent,
-                                iconColor: Colors.white,
-                              ),
-                              Text(
-                                'Fotos',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 13
-                                ),
-                              )
-                            ],
-                          ),
-                          IconButton(
-                            onPressed: (_capturando || _abriendoGaleria)
-                                ? null
-                                : _tomarFoto,
-                            iconSize: 72,
-                            icon: _capturando
-                                ? const SizedBox(
-                                  width: 70,
-                                  height: 70,
-                                  child: CircularProgressIndicator(color: Colors.white),
-                                )
-                                : Image.asset('assets/images/photo_lens.png', height: 70,),
-                          ),
-                          Column(
-                            children: [
-                              CustomButton(
-                                icon: _flashEncendido
-                                    ? Icons.flash_on
-                                    : Icons.flash_off,
-                                onPressed: _alternarFlash,
-                                sizeIcon: 34,
-                                sizeButton: 50,
-                                backgroundColor: Colors.transparent,
-                                // Amarillo mientras la linterna esta encendida.
-                                iconColor: _flashEncendido
-                                    ? const Color(0xFFFFD54F)
-                                    : Colors.white,
-                              ),
-                              Text(
-                                _flashEncendido ? 'Flash ON' : 'Flash',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 13
-                                ),
-                              )
-                            ],
-                          ),
-                        ],
-                      ),
-                      
-                    ],
-                  ),
-                ),
-              ),
-            ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-
-
         ],
       ),
     );
@@ -1028,5 +731,4 @@ class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver, Ti
     });
     await _inicializarCamara();
   }
-
 }

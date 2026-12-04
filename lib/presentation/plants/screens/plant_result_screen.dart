@@ -26,12 +26,14 @@ class PlantResultScreen extends StatelessWidget {
   final DetallePlanta? detalle;
 
   // ── Paleta de marca ──
-  static const Color _verde = Color(0xFF21955D);
-  static const Color _texto = Color(0xFF1E1E1E);
-  static const Color _textoSuave = Color(0xFF7A7A7A);
-  static const Color _fondoSuave = Color(0xFFF0F5F0);
-  static const Color _ambar = Color(0xFFE0A008); // coincidencia media
-  static const Color _rojo = Color(0xFFD34B4B); // coincidencia baja
+  // Los valores viven en `config/theme/app_colors.dart`; estos alias solo
+  // mantienen legibles los nombres cortos que ya usa toda la pantalla.
+  static const Color _verde = kPrimaryColor;
+  static const Color _texto = kTextColor;
+  static const Color _textoSuave = kSoftTextColor;
+  static const Color _fondoSuave = kSurfaceColor;
+  static const Color _ambar = kAmberColor; // coincidencia media
+  static const Color _rojo = kErrorColor; // coincidencia baja
 
   /// Color de la insignia según la confianza:
   ///   ≥ 55 % verde · ≥ 25 % ámbar · por debajo rojo.
@@ -126,12 +128,12 @@ class PlantResultScreen extends StatelessWidget {
             fit: BoxFit.cover,
             gaplessPlayback: true,
             errorBuilder: (_, _, _) => const ColoredBox(
-              color: Color(0xFFDCEDC8),
+              color: kPaleGreenColor,
               child: Center(
                 child: Icon(
                   Icons.local_florist,
                   size: 90,
-                  color: Color(0xFF7CC47C),
+                  color: kLeafColor,
                 ),
               ),
             ),
@@ -488,7 +490,7 @@ class PlantResultScreen extends StatelessWidget {
                 const Icon(
                   Icons.eco_outlined,
                   size: 18,
-                  color: Color(0xFF7CC47C),
+                  color: kLeafColor,
                 ),
                 const SizedBox(width: 10),
                 Expanded(

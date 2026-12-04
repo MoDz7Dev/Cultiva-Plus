@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
-/// Fondo general de la app (blanco verdoso).
-const Color kBackgroundColor = Color(0xFFebf2f2);
+import 'app_colors.dart';
 
-/// Verde de marca: botones principales, acentos y enlaces.
-const Color kPrimaryColor = Color(0xFF21955D);
+/// `AppTheme` reexporta la paleta para que quien ya importaba el tema
+/// (`import '.../app_theme.dart'`) siga teniendo acceso a `kPrimaryColor`,
+/// `kBackgroundColor`, etc., sin cambiar sus imports.
+export 'app_colors.dart';
 
 class AppTheme {
   ThemeData theme() {
