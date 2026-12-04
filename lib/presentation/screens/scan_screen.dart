@@ -380,6 +380,18 @@ class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver, Ti
         _capturando = false;
         _error = _traducirError(error);
       });
+    } catch (error) {
+      // Cualquier otro fallo (almacenamiento lleno, plugin, permisos...) no
+      // debe dejar el disparador bloqueado para siempre.
+      if (!mounted) return;
+      setState(() => _capturando = false);
+      AvisoScanDialog.show(
+        context,
+        titulo: 'No se pudo tomar la foto',
+        mensaje: 'Intenta de nuevo. Si el problema sigue, revisa los permisos '
+            'de la camara.\n\n($error)',
+        icono: Icons.photo_camera_outlined,
+      );
     }
   }
 
@@ -407,6 +419,18 @@ class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver, Ti
         titulo: 'No se pudo abrir la galeria',
         mensaje: 'Revisa que Cultiva+ tenga permiso para leer tus fotos.\n\n'
             '(${error.message ?? error.code})',
+        icono: Icons.photo_library_outlined,
+      );
+      return;
+    } catch (error) {
+      // Si el selector falla por algo que no sea PlatformException, el flag
+      // debe volver a false o el escaner se quedaria bloqueado.
+      if (!mounted) return;
+      setState(() => _abriendoGaleria = false);
+      AvisoScanDialog.show(
+        context,
+        titulo: 'No se pudo abrir la galeria',
+        mensaje: 'Ocurrio un error inesperado al elegir la foto.\n\n($error)',
         icono: Icons.photo_library_outlined,
       );
       return;
@@ -478,7 +502,14 @@ class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver, Ti
       DetallePlanta? detalle;
       final mejor = identificacion.mejor;
       if (mejor != null && mejor.nombreCientifico != '—') {
-        detalle = await _api.detalle(mejor.nombreCientifico);
+        try {
+          detalle = await _api.detalle(mejor.nombreCientifico);
+        } on PlantApiException {
+          // La ficha es OPCIONAL: si Trefle no esta configurado, se agoto su
+          // cuota o no conoce la especie, mostramos igual el resultado de
+          // Pl@ntNet (antes se perdia toda la identificacion).
+          detalle = null;
+        }
       }
       if (!mounted || id != _analisisId) return;
 
@@ -735,7 +766,7 @@ class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver, Ti
 
           // CAPTURADOR + ESCANNER
           Positioned(
-            bottom: _analizando ? size.height * 0.30 : size.height * 0.30,
+            bottom: size.height * 0.30,
             left: size.width * 0.07,
             child: SafeArea(
               child: SizedBox(

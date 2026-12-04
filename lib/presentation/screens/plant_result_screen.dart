@@ -84,7 +84,7 @@ class PlantResultScreen extends StatelessWidget {
                     _otrasCoincidencias(),
                   ],
                   const SizedBox(height: 28),
-                  _botones(),
+                  _botones(context),
                   const SizedBox(height: 18),
                   _atribucion(),
                 ],
@@ -453,16 +453,16 @@ class PlantResultScreen extends StatelessWidget {
     );
   }
 
-  // ─── Botones (por ahora no hacen nada) ─────────────────────────────
-  Widget _botones() {
+  // ─── Botones de la ficha ───────────────────────────────────────────
+  Widget _botones(BuildContext context) {
     return Row(
       children: [
         Expanded(
           child: SizedBox(
             height: 52,
             child: OutlinedButton(
-              // TODO: pendiente -> volver a la cámara para escanear de nuevo.
-              onPressed: () {},
+              // Vuelve a la camara para escanear otra planta.
+              onPressed: () => Navigator.of(context).maybePop(),
               style: OutlinedButton.styleFrom(
                 foregroundColor: _verde,
                 side: const BorderSide(color: _verde, width: 1.6),
@@ -484,8 +484,25 @@ class PlantResultScreen extends StatelessWidget {
           child: SizedBox(
             height: 52,
             child: ElevatedButton(
-              // TODO: pendiente -> guardar la planta en el jardín del usuario.
-              onPressed: () {},
+              // TODO: pendiente -> guardar la planta en el jardin del usuario.
+              // Mientras no exista el jardin, confirmamos la accion para que
+              // el boton no quede muerto.
+              onPressed: () {
+                final nombre =
+                    detalle?.nombreComun ??
+                    identificacion.mejor?.nombreComun ??
+                    'Planta';
+                ScaffoldMessenger.of(context)
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        '¡$nombre guardada! (proximamente en tu jardin)',
+                      ),
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
+              },
               style: ElevatedButton.styleFrom(
                 backgroundColor: _verde,
                 shape: RoundedRectangleBorder(

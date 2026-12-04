@@ -1,0 +1,70 @@
+import 'package:cultiva_plus/data/models/plant_identification.dart';
+import 'package:cultiva_plus/presentation/screens/plant_result_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  final identificacion = IdentificacionPlanta.fromJson({
+    'mejor': {
+      'nombreComun': 'Monstera',
+      'nombreCientifico': 'Monstera deliciosa',
+      'familia': 'Araceae',
+      'genero': 'Monstera',
+      'score': 0.87,
+    },
+    'candidatos': [
+      {'nombreCientifico': 'Monstera deliciosa', 'score': 0.87},
+      {'nombreCientifico': 'Monstera adansonii', 'score': 0.31},
+    ],
+    'fuente': 'Pl@ntNet',
+  });
+
+  final detalle = DetallePlanta.fromJson({
+    'nombreCientifico': 'Monstera deliciosa',
+    'nombreComun': 'Costilla de Adán',
+    'familia': 'Araceae',
+    'luz': 'Luz media',
+    'humedad': 'Humedad alta',
+    'resumen': 'Planta trepadora de hojas perforadas.',
+  });
+
+  Widget app() => MaterialApp(
+    home: PlantResultScreen(
+      // Ruta inexistente a proposito: la pantalla usa su errorBuilder.
+      fotoPath: 'carpeta-que-no-existe/foto.jpg',
+      identificacion: identificacion,
+      detalle: detalle,
+    ),
+  );
+
+  testWidgets('muestra el nombre, la coincidencia y el resumen', (
+    tester,
+  ) async {
+    await tester.pumpWidget(app());
+    await tester.pump();
+
+    expect(find.text('Costilla de Adán'), findsOneWidget);
+    expect(find.text('Monstera deliciosa'), findsWidgets);
+    expect(find.text('87% de coincidencia'), findsOneWidget);
+    expect(find.text('Planta trepadora de hojas perforadas.'), findsOneWidget);
+    expect(find.text('Luz media'), findsOneWidget);
+    expect(find.text('Humedad alta'), findsOneWidget);
+    expect(find.text('Monstera adansonii'), findsOneWidget);
+  });
+
+  testWidgets('el boton Aceptar da confirmacion al usuario', (tester) async {
+    await tester.pumpWidget(app());
+    await tester.pump();
+
+    // El boton queda debajo del pliegue: hay que desplazar la ficha.
+    await tester.ensureVisible(find.text('Aceptar'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Aceptar'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.byType(SnackBar), findsOneWidget);
+    expect(find.textContaining('guardada'), findsOneWidget);
+  });
+}

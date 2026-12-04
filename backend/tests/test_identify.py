@@ -72,6 +72,34 @@ def test_identify_rechaza_imagen_vacia() -> None:
     assert respuesta.status_code == 400
 
 
+def test_identify_rechaza_archivos_que_no_son_imagen() -> None:
+    respuesta = cliente.post(
+        "/identify",
+        files={"image": ("notas.txt", b"no-soy-una-foto", "text/plain")},
+    )
+    assert respuesta.status_code == 400
+    assert "imagen" in respuesta.json()["detail"].lower()
+
+
+def test_normalizar_convierte_el_id_de_gbif_en_texto() -> None:
+    """Pl@ntNet puede devolver `gbif.id` como número: el contrato es texto."""
+    from app.services.plantnet import _normalizar
+
+    resultado = _normalizar(
+        {
+            "results": [
+                {
+                    "score": 0.5,
+                    "species": {"scientificNameWithoutAuthor": "Rosa canina"},
+                    "gbif": {"id": 5372497},
+                }
+            ]
+        }
+    )
+
+    assert resultado["mejor"]["gbifId"] == "5372497"
+
+
 def test_plants_devuelve_404_si_trefle_no_conoce_la_especie() -> None:
     with patch(
         "app.routers.plants.trefle.detalle_planta",

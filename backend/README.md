@@ -30,6 +30,8 @@ pip install -r requirements.txt
    - `TREFLE_TOKEN` → gratis en <https://trefle.io>.
 
 > `.env` está ignorado por git: nunca se sube al repositorio.
+> `.env.example` **sí** se versiona, así que debe contener solo marcadores
+> (`PON_AQUI_...`), nunca claves reales.
 
 ## 4. Arrancar el servidor
 

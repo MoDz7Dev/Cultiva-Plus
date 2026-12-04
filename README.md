@@ -2,7 +2,10 @@
 
 App Flutter (MVP) para **identificar plantas** y **simular su crecimiento**.
 
-> Versión inicial: la identificación usa datos de ejemplo (todavía sin cámara, sin IA y sin API).
+> Estado actual: la app abre la **cámara** (o la galería), envía la foto a
+> `POST /identify` del backend (Pl@ntNet) y muestra la ficha botánica de Trefle.
+> El API vive en `backend/` y necesita sus claves en `backend/.env`
+> (ver [`backend/README.md`](backend/README.md)).
 
 ## Requisitos
 
@@ -132,10 +135,16 @@ git push origin --delete feature/login
 ```bash
 flutter analyze    # debe terminar en: No issues found!
 flutter test       # debe terminar en: All tests passed!
+
+# Pruebas del backend (no llaman a Pl@ntNet ni a Trefle: usan dobles)
+cd backend
+.\.venv\Scripts\python.exe -m pytest -q
 ```
 
-> ⚠️ Hoy `flutter test` **falla** porque `test/widget_test.dart` sigue siendo la plantilla del contador
-> que trae Flutter. Ver *Pendientes conocidos* al final.
+Los tests de la app cubren el modelo de datos (`test/plant_identification_test.dart`),
+el cliente HTTP (`test/plant_api_service_test.dart`), la pantalla de resultado
+(`test/plant_result_screen_test.dart`) y la pantalla de inicio con su navegación
+(`test/widget_test.dart`, que además verifica que no haya *overflow* en pantallas pequeñas).
 
 ### Al momento de Cambios del Icono de la Aplicacion:
 ```bash
@@ -176,32 +185,54 @@ flutter run
 ```
 lib/
   main.dart                                        # punto de entrada (MaterialApp + tema)
-  config/theme/app_theme.dart                      # tema Material 3 (seed de color)
+  config/api_config.dart                           # URL y tiempos del backend
+  config/theme/app_theme.dart                      # tema Material 3 y colores de marca
+  data/models/plant_identification.dart            # modelos de la respuesta del API
+  data/services/plant_api_service.dart             # cliente HTTP (/health, /identify, /plants)
   presentation/screens/home_screen.dart            # pantalla de bienvenida
-  presentation/screens/scan_screen.dart            # "escanear planta" (placeholder)
-  presentation/screens/planta_detail_screen.dart   # detalle de planta con datos de ejemplo
+  presentation/screens/scan_screen.dart            # cámara + galería + progreso del análisis
+  presentation/screens/plant_result_screen.dart    # ficha con el resultado de la identificación
+  presentation/screens/planta_detail_screen.dart   # detalle de ejemplo (prototipo)
+  presentation/screens/info_plant.dart             # prototipo de ficha de planta
+  presentation/screens/plant_frames_screen.dart    # prototipo de catálogo
+  presentation/screens/test_screen.dart            # entrada alternativa para ver un prototipo
+  presentation/widgets/                            # botones, tarjetas y diálogos reutilizables
 test/
-  widget_test.dart                                 # tests de widget
+  widget_test.dart                                 # inicio + navegación + layout
+  plant_identification_test.dart                   # modelos
+  plant_api_service_test.dart                      # cliente HTTP
+  plant_result_screen_test.dart                    # pantalla de resultado
 android/  ios/  web/                               # proyectos nativos
-backend/                                           # reservado para el API (vacío por ahora)
+backend/                                           # API FastAPI (Pl@ntNet + Trefle)
 ```
 
 ## Navegación actual
 
-`HomeScreen` → `ScanScreen` → `PlantaDetailScreen`, con `Navigator.push` y `MaterialPageRoute`.
+`HomeScreen` → `ScanScreen` → `PlantResultScreen`, con `Navigator.push` y
+`MaterialPageRoute`. `ScanScreen` libera la cámara antes de navegar y la reabre al volver.
 
 ## Reglas para contribuir
 
 - **Nunca** subir `.dart_tool/`, `build/` ni `.flutter-plugins-dependencies` (ya están en `.gitignore`).
+- **Nunca** poner claves reales en `backend/.env.example` (ese archivo sí se versiona).
+  Las claves van solo en `backend/.env`, que está ignorado por Git.
 - `pubspec.lock` **sí** se versiona (es una app, no un paquete).
-- Antes de hacer commit: `flutter analyze` sin errores y `flutter test` en verde.
+- Antes de hacer commit: `flutter analyze` sin errores, `flutter test` y `pytest` en verde.
 - Usar ramas (`fix/...`, `feat/...`) y abrir Pull Request en lugar de subir directo a `main`.
 
 ## Pendientes conocidos
 
-- `test/widget_test.dart`: sigue siendo el test plantilla del contador, por lo que **falla**. Hay que reescribirlo para probar la pantalla de inicio, la navegación a `ScanScreen` y el detalle de planta.
-- `backend/`: la carpeta existe solo con `.gitkeep` y `requirements.txt` está vacío; falta el código del API.
-- Identificación de plantas: por ahora son datos de ejemplo (sin cámara, sin IA y sin API).
+- **Jardín del usuario:** no hay persistencia todavía. El botón *Aceptar* de
+  `PlantResultScreen` solo confirma en pantalla; falta guardar la planta
+  (base de datos local o en el backend).
+- **Prototipos sin enlazar:** `info_plant.dart`, `plant_frames_screen.dart` y
+  `test_screen.dart` son maquetas de diseño que aún no forman parte de la
+  navegación principal.
+- **URL del backend fija:** `ApiConfig.baseUrl` tiene una IP escrita a mano.
+  Hay que ajustarla a la IP de tu PC (o usar `adb reverse`, ver
+  `backend/README.md`).
+- **Rotar claves de API:** si en algún momento se subieron claves reales en
+  `backend/.env.example`, hay que regenerarlas en Pl@ntNet y Trefle.
 
 ## Recursos
 

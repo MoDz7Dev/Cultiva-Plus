@@ -15,10 +15,16 @@ from ..config import get_settings
 ORGANOS_VALIDOS = {"leaf", "flower", "fruit", "bark", "habit", "auto"}
 
 
+def _texto_o_none(valor: object) -> str | None:
+    """Convierte un id de GBIF (str o int) en texto, o None si no hay."""
+    return None if valor is None else str(valor)
+
+
 async def identificar_planta(
     imagen: bytes,
     nombre_archivo: str = "planta.jpg",
     organo: str = "auto",
+    tipo_contenido: str = "image/jpeg",
 ) -> dict:
     """Envía una foto a Pl@ntNet y devuelve el resultado ya normalizado.
 
@@ -36,11 +42,17 @@ async def identificar_planta(
     if organo not in ORGANOS_VALIDOS:
         organo = "auto"
 
+    tipo_contenido = (tipo_contenido or "image/jpeg").lower()
+    if not tipo_contenido.startswith("image/"):
+        tipo_contenido = "image/jpeg"
+
     url = f"{settings.plantnet_base_url}/v2/identify/all"
     params = {"api-key": settings.plantnet_api_key}
     # Pl@ntNet espera un valor de "organs" por cada imagen enviada.
     data = {"organs": organo}
-    files = {"images": (nombre_archivo or "planta.jpg", imagen, "image/jpeg")}
+    files = {
+        "images": (nombre_archivo or "planta.jpg", imagen, tipo_contenido)
+    }
 
     try:
         async with httpx.AsyncClient(timeout=settings.request_timeout) as client:
@@ -110,7 +122,9 @@ def _normalizar(payload: dict) -> dict:
                 "genero": genero,
                 "score": float(item.get("score") or 0.0),
                 "imagenes": imagenes,
-                "gbifId": (item.get("gbif") or {}).get("id"),
+                # Pl@ntNet puede devolver el id de GBIF como número; el
+                # contrato de la API lo expone siempre como texto.
+                "gbifId": _texto_o_none((item.get("gbif") or {}).get("id")),
             }
         )
 

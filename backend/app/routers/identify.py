@@ -21,6 +21,13 @@ async def identificar(
     """Recibe una imagen y devuelve las especies más probables."""
     settings = get_settings()
 
+    tipo = (image.content_type or "").lower()
+    if tipo and not tipo.startswith("image/"):
+        raise HTTPException(
+            status_code=400,
+            detail="El archivo debe ser una imagen (jpg, png, webp...).",
+        )
+
     contenido = await image.read()
     if not contenido:
         raise HTTPException(status_code=400, detail="La imagen está vacía.")
@@ -36,5 +43,6 @@ async def identificar(
         imagen=contenido,
         nombre_archivo=image.filename or "planta.jpg",
         organo=organ,
+        tipo_contenido=tipo or "image/jpeg",
     )
     return IdentificacionRespuesta(**resultado)

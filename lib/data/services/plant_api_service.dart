@@ -96,6 +96,11 @@ class PlantApiService {
       );
     } on HttpException {
       throw const PlantApiException('No se pudo leer la foto capturada.');
+    } on FileSystemException {
+      // La ruta de la foto desaparecio (cache limpiada por el sistema).
+      throw const PlantApiException(
+        'No se pudo leer la foto capturada. Intenta tomar otra.',
+      );
     } on FormatException {
       throw const PlantApiException('El servidor devolvió una respuesta inválida.');
     }
@@ -130,7 +135,15 @@ class PlantApiService {
     final cuerpo = utf8.decode(respuesta.bodyBytes);
 
     if (respuesta.statusCode >= 200 && respuesta.statusCode < 300) {
-      return jsonDecode(cuerpo) as Map<String, dynamic>;
+      final json = jsonDecode(cuerpo);
+      if (json is Map) {
+        return json.cast<String, dynamic>();
+      }
+      // Un 200 con un JSON inesperado (lista, texto...) es un error del
+      // servidor, no del cliente: lo reportamos con el mismo contrato.
+      throw const PlantApiException(
+        'El servidor devolvio una respuesta invalida.',
+      );
     }
 
     String mensaje = 'Ocurrió un error en el servidor (${respuesta.statusCode}).';
