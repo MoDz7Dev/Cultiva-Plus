@@ -134,8 +134,12 @@ flutter analyze    # debe terminar en: No issues found!
 flutter test       # debe terminar en: All tests passed!
 ```
 
-> ⚠️ Hoy `flutter test` **falla** porque `test/widget_test.dart` sigue siendo la plantilla del contador
-> que trae Flutter. Ver *Pendientes conocidos* al final.
+`test/onboarding_test.dart` comprueba que la presentación recorre sus tres
+diapositivas y termina en la portada con el botón **Escanea**.
+
+> ⚠️ En los tests no se puede usar `pumpAndSettle()`: las ilustraciones del
+> onboarding se animan en bucle y nunca "se asientan". Avanza el tiempo con
+> `pump(Duration)`.
 
 ### Al momento de Cambios del Icono de la Aplicacion:
 ```bash
@@ -176,19 +180,58 @@ flutter run
 ```
 lib/
   main.dart                                        # punto de entrada (MaterialApp + tema)
+  config/api_config.dart                           # URLs del backend
   config/theme/app_theme.dart                      # tema Material 3 (seed de color)
-  presentation/screens/home_screen.dart            # pantalla de bienvenida
-  presentation/screens/scan_screen.dart            # "escanear planta" (placeholder)
+  presentation/screens/home_screen.dart            # onboarding: 2 presentaciones + portada
+  presentation/widgets/carousel_slider.dart        # carrusel deslizable (SlideData)
+  presentation/widgets/intro_slide.dart            # diapositiva de presentación animada
+  presentation/widgets/onboarding_illustrations.dart # ilustraciones animadas (escaneo / cuidados)
+  presentation/widgets/welcome_slide.dart          # portada final con el botón "Escanea"
+  presentation/screens/scan_screen.dart            # cámara + identificación real (backend)
   presentation/screens/planta_detail_screen.dart   # detalle de planta con datos de ejemplo
 test/
-  widget_test.dart                                 # tests de widget
+  onboarding_test.dart                             # test del carrusel de presentación
 android/  ios/  web/                               # proyectos nativos
-backend/                                           # reservado para el API (vacío por ahora)
+backend/                                           # API FastAPI (Pl@ntNet + Trefle)
 ```
+
+## Pantalla de presentación (onboarding)
+
+Al abrir la app se muestra un carrusel de tres diapositivas, con el mismo
+patrón que Placa+ (páginas deslizables, puntitos indicadores y una acción
+final):
+
+| # | Contenido | Animación |
+| --- | --- | --- |
+| 1 | "Identifica tu planta" | visor **cuadrado** con la **cabeza de un tulipán rosa "gordito" que se abre ancho** por capas (5 pétalos en 3 capas, con rebote y respiración), esquinas de enfoque, línea de escaneo que barre la toma y badge de cámara que late |
+| 2 | "Cuídala con datos" | **plantita que crece** (tallo y hojas que se despliegan) y se mece **sólo ella** (la tierra queda quieta), con gotas de agua cayendo y pastillas flotantes de *Riego*, *Luz* y *Abono* |
+| 3 | Portada de bienvenida | entrada escalonada (logo → tarjeta → planta, **subiendo desde abajo**), **planta quieta** (dibujada por encima de la tarjeta, como el diseño original), **hojas blancas que se mecen y flotan**, halo verde que respira y botón **Escanea** sin zoom → `ScanScreen` |
+
+Las dos ilustraciones de las presentaciones están **dibujadas con
+`CustomPainter`** (no usan imágenes), así que escalan sin perder nitidez y se
+animan solas. El tulipán de la diapositiva 1 tiene su propio detalle de
+animación: los pétalos se abren **por capas** (trasera → intermedia →
+frontal) con `Curves.easeOutBack`, se **despliegan a lo ancho** y la flor
+respira con el vaivén.
+
+Detalles de implementación:
+
+- `CarouselSlider` recibe `slides` (presentaciones) y `welcomeBuilder` (la
+  portada, que recibe `isActive`), así que agregar una presentación nueva es
+  solo añadir un `SlideData`.
+- Cada `IntroSlide` reproduce su entrada (fundido + desplazamiento + escala)
+  cuando pasa a estar activa, y se reinicia al volver a ella.
+- Las ilustraciones sólo se animan mientras su diapositiva está visible
+  (`isActive`): el florecer/crecer se reproduce una vez por visita y el
+  vaivén va en bucle. Así no gastan CPU en las demás páginas.
+- Los puntitos se ocultan en la última diapositiva para que la portada se vea
+  igual que el diseño original, y se dibujan **por encima** de la barra de
+  navegación del sistema (`MediaQuery.viewPaddingOf(context).bottom`).
 
 ## Navegación actual
 
-`HomeScreen` → `ScanScreen` → `PlantaDetailScreen`, con `Navigator.push` y `MaterialPageRoute`.
+`HomeScreen` (onboarding) → `ScanScreen` → `PlantaDetailScreen`, con
+`Navigator.push` y `MaterialPageRoute`.
 
 ## Reglas para contribuir
 
@@ -199,9 +242,13 @@ backend/                                           # reservado para el API (vac�
 
 ## Pendientes conocidos
 
-- `test/widget_test.dart`: sigue siendo el test plantilla del contador, por lo que **falla**. Hay que reescribirlo para probar la pantalla de inicio, la navegación a `ScanScreen` y el detalle de planta.
-- `backend/`: la carpeta existe solo con `.gitkeep` y `requirements.txt` está vacío; falta el código del API.
-- Identificación de plantas: por ahora son datos de ejemplo (sin cámara, sin IA y sin API).
+- `assets/images/`: el logo que usa la UI es `cultiva_+.png` (1239×387). Antes
+  el código apuntaba a `cultiva+.png`, que no existía, así que el logo no se
+  dibujaba.
+- `backend/`: el API ya está implementado (`app/`), pero `pytest` solo corre
+  con el entorno virtual activado.
+- Identificación de plantas: depende de las claves de Pl@ntNet y Trefle en
+  `backend/.env`.
 
 ## Recursos
 
