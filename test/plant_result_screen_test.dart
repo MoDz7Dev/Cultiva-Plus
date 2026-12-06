@@ -1,4 +1,5 @@
 import 'package:cultiva_plus/data/models/plant_identification.dart';
+import 'package:cultiva_plus/data/services/cultivo_repositorio.dart';
 import 'package:cultiva_plus/presentation/plants/screens/plant_result_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,13 +30,18 @@ void main() {
     'resumen': 'Planta trepadora de hojas perforadas.',
   });
 
-  Widget appCon(IdentificacionPlanta identificacion, DetallePlanta? detalle) {
+  Widget appCon(
+    IdentificacionPlanta identificacion,
+    DetallePlanta? detalle, {
+    CultivoRepositorio? repositorio,
+  }) {
     return MaterialApp(
       home: PlantResultScreen(
         // Ruta inexistente a proposito: la pantalla usa su errorBuilder.
         fotoPath: 'carpeta-que-no-existe/foto.jpg',
         identificacion: identificacion,
         detalle: detalle,
+        repositorio: repositorio,
       ),
     );
   }
@@ -73,19 +79,34 @@ void main() {
     expect(find.text('Costilla de Adán'), findsOneWidget);
   });
 
-  testWidgets('el boton Aceptar da confirmacion al usuario', (tester) async {
-    await tester.pumpWidget(appCon(identificacion, detalle));
+  testWidgets('el boton Aceptar da confirmacion y guarda el cultivo', (
+    tester,
+  ) async {
+    final repo = CultivoRepositorioMemoria();
+    await tester.pumpWidget(appCon(identificacion, detalle, repositorio: repo));
     await tester.pump();
 
     // El boton queda debajo del pliegue: hay que desplazar la ficha.
     await tester.ensureVisible(find.text('Aceptar'));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Aceptar'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
+    await tester.tap(find.text('Aceptar'));
+    // El guardado analiza la foto (IO real): hay que dejar correr el tiempo
+    // real de los `Future` antes de avanzar el reloj del test.
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 250)),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
     expect(find.byType(SnackBar), findsOneWidget);
     expect(find.textContaining('guardada'), findsOneWidget);
+
+    // Lo importante: quedó persistido para el seguimiento.
+    final guardados = await repo.listar();
+    expect(guardados, hasLength(1));
+    expect(guardados.single.nombreComun, 'Monstera');
+    expect(guardados.single.nombreCientifico, 'Monstera deliciosa');
   });
 }

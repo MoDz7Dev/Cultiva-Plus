@@ -216,6 +216,16 @@ lib/
   presentation/plants/scene/planta_escena.dart     # modelo 3D procedural + componentes (clima)
   presentation/plants/widgets/plant_3d_view.dart   # visor 3D (único que usa flutter_scene)
   presentation/plants/widgets/planta_3d_card.dart  # tarjeta: clima + visor + explicación
+  data/models/cultivo.dart                         # un cultivo del jardín (JSON)
+  data/models/clima_diario.dart                    # día de clima (Tmax/Tmin/lluvia)
+  data/services/cultivo_repositorio.dart           # guardar/listar/borrar cultivos
+  data/services/motor_crecimiento.dart            # grados día (GDD) + etapas fenológicas
+  data/services/analisis_vegetacion.dart          # visión propia: cobertura verde + GLI/VARI
+  data/services/lector_archivo*.dart              # leer la foto sin romper la web
+  data/services/demo_seed.dart                    # jardín de ejemplo para exponer
+  presentation/plants/widgets/salud_de_foto.dart   # tarjeta "Salud por foto"
+  presentation/garden/screens/mi_jardin_screen.dart # seguimiento: días, etapa y avance
+  presentation/garden/widgets/cultivo_card.dart    # tarjeta del cultivo con mini 3D
 test/
   onboarding_test.dart                             # carrusel de presentación
   widget_test.dart                                 # inicio + navegación + layout
@@ -226,6 +236,12 @@ test/
   clima_service_test.dart                          # cliente de clima (sin internet)
   planta_3d_spec_test.dart                         # especificación 3D (sin GPU)
   plant_3d_view_test.dart                          # visor y tarjeta en modo 2D
+  cultivo_test.dart                                # modelo de cultivo (JSON)
+  motor_crecimiento_test.dart                      # grados día (GDD) y etapas
+  cultivo_repositorio_test.dart                    # persistencia (memoria + prefs)
+  mi_jardin_test.dart                              # pantalla Mi jardín
+  demo_seed_test.dart                              # jardín de ejemplo
+  analisis_vegetacion_test.dart                    # visión propia con imágenes sintéticas
 android/  ios/  web/                               # proyectos nativos
 backend/                                           # API FastAPI (Pl@ntNet + Trefle)
 ```
@@ -268,6 +284,79 @@ Detalles de implementación:
 `HomeScreen` (onboarding) → `ScanScreen` → `PlantResultScreen`, con
 `Navigator.push` y `MaterialPageRoute`. `ScanScreen` libera la cámara antes de
 navegar y la reabre al volver.
+
+Desde la portada, el icono 🌿 de arriba a la derecha abre **Mi jardín**
+(`MiJardinScreen`), y el botón *Aceptar* de la ficha guarda el cultivo.
+
+## Plataforma base: seguimiento de cultivos (Mi jardín)
+
+Es el paso que convierte "identificar una planta" en **seguimiento**:
+
+1. El botón *Aceptar* de la ficha guarda un `Cultivo` (especie, fecha de
+   siembra, foto y su spec 3D) en `shared_preferences` → sobrevive al cierre
+   de la app y funciona igual en Android, iOS y web.
+2. **Mi jardín** lista los cultivos y, para cada uno, calcula días desde la
+   siembra, etapa fenológica y avance del ciclo.
+3. La miniatura 3D usa `spec.conEtapa(progreso)`: **la planta del jardín crece
+   según el motor, no según una animación**.
+
+### Motor de crecimiento (`data/services/motor_crecimiento.dart`)
+
+Calcula **grados día (GDD)**, el método estándar para estimar la etapa de un
+cultivo sin depender del calendario:
+
+```
+GDD del día = max(0, (Tmax + Tmin) / 2 − Tbase)
+progreso    = GDD acumulados / GDD del ciclo
+```
+
+- `Tbase` y `GDD del ciclo` salen de una tabla por cultivo (maíz, papa, tomate,
+  café...) y, si la especie no está, se usan valores por porte.
+- Los días de clima vienen de Open-Meteo (`diasRecientes`, con `past_days`).
+- Si falta el clima de algún día, se estima con una media de respaldo y el
+  resultado se marca **"estimado"** en la tarjeta (nunca miente).
+- Etapas: siembra → emergencia → crecimiento → floración → fructificación →
+  madurez.
+
+### Visión artificial propia (salud por foto)
+
+Al escanear, `SaludDeFoto` analiza **la foto del cultivo** (en el dispositivo,
+con `package:image`) y calcula:
+
+- **Cobertura verde**: % de píxeles de planta sobre el total analizado
+  (descarta fondo oscuro, quemado o gris).
+- **GLI / VARI**: índices de vegetación visibles (equivalentes RGB del NDVI, que
+  requeriría infrarrojo) → estiman vigor.
+- **Salud 0-100**: 55 % cobertura + 45 % vigor, con diagnóstico
+  (*Saludable / Estrés moderado / Clorosis probable / Sin vegetación*).
+
+El resultado se guarda con el cultivo (`Cultivo.vegetacion`) y se muestra en la
+tarjeta del jardín, así que la serie temporal queda abierta para el próximo
+paso. Si la foto no se puede leer (web, archivo inválido), no muestra nada: el
+análisis nunca rompe la ficha.
+
+> Importante para la exposición: esto **sí** es visión artificial propia
+> (procesamiento de imagen medible), pero **no** es un modelo de aprendizaje
+> profundo entrenado. No decir que "detecta plagas".
+
+### Modo demostración (`kModoDemo`)
+
+Pensado para exponer sin esperar días ni depender del clima/red:
+
+- **Jardín de ejemplo** (icono 🧪): 3 cultivos con 12, 45 y 150 días → tres
+  etapas distintas de una.
+- **"+30 días"** en cada tarjeta del jardín: adelanta la fecha de siembra y el
+  motor recalcula etapa y progreso al instante.
+- **Selector de clima** en la ficha (Real · Sol · Lluvia · Tormenta · Nieve ·
+  Noche) y **slider de crecimiento** para ver la planta crecer en vivo.
+
+Se apaga con `flutter run --dart-define=DEMO=false`.
+
+### Lo que todavía no hace
+
+- No hay backend ni sincronización entre dispositivos (todo es local).
+- No hay notificaciones de riego/helada ni historial de fotos por cultivo.
+- El clima es el del dispositivo (IP), no el de la parcela elegida.
 
 ## Planta en 3D (procedural) y clima
 
@@ -334,9 +423,10 @@ pantalla roja.
 
 ## Pendientes conocidos
 
-- **Jardín del usuario:** no hay persistencia todavía. El botón *Aceptar* de
-  `PlantResultScreen` solo confirma en pantalla; falta guardar la planta
-  (base de datos local o en el backend).
+- **Mi jardín · persistencia local:** ya está implementada (ver
+  *Plataforma base* más arriba) con `shared_preferences`. Falta el salto al
+  **backend** (para sincronizar entre dispositivos) y el detalle por cultivo
+  (historial de fotos, riegos, notas).
 - **Prototipos sin enlazar:** `info_plant.dart`, `plant_frames_screen.dart` y
   `test_screen.dart` son maquetas de diseño que aún no forman parte de la
   navegación principal.

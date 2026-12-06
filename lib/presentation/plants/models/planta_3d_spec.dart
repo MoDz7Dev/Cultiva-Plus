@@ -147,6 +147,39 @@ class Planta3DSpec {
     );
   }
 
+  /// Serializa la spec para poder guardarla junto al cultivo.
+  ///
+  /// Se guarda completa (no se recalcula al leer) para que la planta del
+  /// jardín se siga viendo igual aunque mañana cambie la tabla de portes.
+  Map<String, dynamic> toJson() => {
+    'nombre': nombre,
+    'porte': porte.name,
+    'altura': altura,
+    'numeroHojas': numeroHojas,
+    'numeroFlores': numeroFlores,
+    'colorTallo': colorTallo.toARGB32(),
+    'colorHoja': colorHoja.toARGB32(),
+    'colorFlor': colorFlor.toARGB32(),
+    'etapaCrecimiento': etapaCrecimiento,
+  };
+
+  factory Planta3DSpec.fromJson(Map<String, dynamic> json) {
+    return Planta3DSpec(
+      nombre: (json['nombre'] as String?) ?? 'Planta',
+      porte: PortePlanta.values.firstWhere(
+        (p) => p.name == json['porte'],
+        orElse: () => PortePlanta.herbacea,
+      ),
+      altura: (json['altura'] as num?)?.toDouble() ?? 0.8,
+      numeroHojas: (json['numeroHojas'] as num?)?.toInt() ?? 5,
+      numeroFlores: (json['numeroFlores'] as num?)?.toInt() ?? 0,
+      colorTallo: Color((json['colorTallo'] as num?)?.toInt() ?? 0xFF4E7A3A),
+      colorHoja: Color((json['colorHoja'] as num?)?.toInt() ?? 0xFF388E3C),
+      colorFlor: Color((json['colorFlor'] as num?)?.toInt() ?? 0xFFF2C14E),
+      etapaCrecimiento: (json['etapaCrecimiento'] as num?)?.toDouble() ?? 0.85,
+    );
+  }
+
   /// Semilla estable por especie (no usar `hashCode`: cambia entre ejecuciones).
   static int _semilla(String texto) {
     var valor = 17;

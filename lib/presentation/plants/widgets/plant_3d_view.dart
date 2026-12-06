@@ -202,25 +202,47 @@ class _Plant3DViewState extends State<Plant3DView> {
 }
 
 /// Aviso sobrio cuando no se puede dibujar 3D (web viejo, GPU no disponible).
+///
+/// Es responsivo a propósito: en una miniatura de 104×104 no entra el texto,
+/// así que muestra solo el icono.
 class _AvisoSin3D extends StatelessWidget {
   const _AvisoSin3D();
 
   @override
   Widget build(BuildContext context) {
-    return const ColoredBox(
+    return ColoredBox(
       color: kHeroSurfaceColor,
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.view_in_ar_outlined, size: 38, color: kLeafColor),
-            SizedBox(height: 8),
-            Text(
-              'Vista 3D no disponible',
-              style: TextStyle(fontSize: 13, color: kSoftTextColor),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final compacto =
+              constraints.maxHeight < 110 || constraints.maxWidth < 140;
+
+          return Center(
+            child: Padding(
+              padding: EdgeInsets.all(compacto ? 6 : 10),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.view_in_ar_outlined,
+                    size: compacto ? 24 : 38,
+                    color: kLeafColor,
+                  ),
+                  if (!compacto) ...[
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Vista 3D no disponible',
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13, color: kSoftTextColor),
+                    ),
+                  ],
+                ],
+              ),
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }

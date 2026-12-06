@@ -1,4 +1,5 @@
 import 'package:cultiva_plus/config/theme/app_theme.dart';
+import 'package:cultiva_plus/presentation/garden/screens/mi_jardin_screen.dart';
 import 'package:cultiva_plus/presentation/onboarding/widgets/carousel_slider.dart';
 import 'package:cultiva_plus/presentation/onboarding/widgets/onboarding_illustrations.dart';
 import 'package:cultiva_plus/presentation/onboarding/widgets/welcome_slide.dart';
@@ -56,6 +57,14 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  /// Abre "Mi jardín": el seguimiento de los cultivos guardados.
+  void _abrirJardin() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const MiJardinScreen()),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     // Alto de la barra de navegación del sistema (gestos o 3 botones): los
@@ -77,6 +86,17 @@ class _HomeScreenState extends State<HomeScreen> {
                   onScanPressed: _abrirEscaner,
                   isActive: activo,
                 ),
+              ),
+            ),
+            // Acceso a "Mi jardín" (seguimiento de cultivos). Va arriba a la
+            // derecha para no competir con el botón "Escanea" de la portada.
+            Positioned(
+              top: 0,
+              right: 4,
+              child: IconButton(
+                tooltip: 'Mi jardín',
+                onPressed: _abrirJardin,
+                icon: const Icon(Icons.yard_outlined, color: kPrimaryColor),
               ),
             ),
             // Puntitos indicadores anclados ABAJO (se ocultan en la portada).

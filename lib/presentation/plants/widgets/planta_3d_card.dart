@@ -42,6 +42,32 @@ class _Planta3DCardState extends State<Planta3DCard> {
   Clima? _clima;
   bool _cargando = false;
 
+  /// Escenario forzado en modo demostración (`null` = clima real).
+  CondicionClima? _escenario;
+  bool _forzarNoche = false;
+
+  /// Etapa forzada con el slider (modo demo): permite ver crecer la planta
+  /// recién escaneada sin esperar días.
+  double? _etapaDemo;
+
+  /// Clima que se pinta en la escena: el real o el elegido para la demo.
+  Clima? get _climaEfectivo {
+    final base = _clima;
+    final escenario = _escenario;
+    if (escenario == null && !_forzarNoche) return base;
+
+    return Clima(
+      condicion: escenario ?? base?.condicion ?? CondicionClima.despejado,
+      temperaturaC: base?.temperaturaC ?? 22,
+      vientoKmh: escenario == CondicionClima.tormenta
+          ? 38
+          : (base?.vientoKmh ?? 8),
+      humedad: base?.humedad ?? 60,
+      esDeNoche: _forzarNoche,
+      lugar: base?.lugar,
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -77,7 +103,10 @@ class _Planta3DCardState extends State<Planta3DCard> {
 
   @override
   Widget build(BuildContext context) {
-    final clima = _clima;
+    final clima = _climaEfectivo;
+    final spec = _etapaDemo == null
+        ? widget.spec
+        : widget.spec.conEtapa(_etapaDemo!);
 
     return Container(
       clipBehavior: Clip.antiAlias,
@@ -92,13 +121,73 @@ class _Planta3DCardState extends State<Planta3DCard> {
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
             child: _cabecera(clima),
           ),
+          if (kModoDemo)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+              child: _selectorEscenario(),
+            ),
+          if (kModoDemo) _sliderEtapa(spec),
           const SizedBox(height: 6),
-          Plant3DView(spec: widget.spec, clima: clima, alto: widget.alto),
+          Plant3DView(spec: spec, clima: clima, alto: widget.alto),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
             child: _efectoDelClima(clima),
           ),
         ],
+      ),
+    );
+  }
+
+  /// Selector de escenario (solo en modo demo): permite mostrar cómo reacciona
+  /// la planta al sol, la lluvia, la tormenta, la nieve o la noche sin esperar
+  /// a que el clima real acompañe.
+  Widget _selectorEscenario() {
+    final opciones = <(String, CondicionClima?, bool)>[
+      ('Real', null, false),
+      ('Sol', CondicionClima.despejado, false),
+      ('Lluvia', CondicionClima.lluvia, false),
+      ('Tormenta', CondicionClima.tormenta, false),
+      ('Nieve', CondicionClima.nieve, false),
+      ('Noche', CondicionClima.despejado, true),
+    ];
+
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        for (final (etiqueta, condicion, noche) in opciones)
+          _chipEscenario(etiqueta, condicion, noche),
+      ],
+    );
+  }
+
+  Widget _chipEscenario(
+    String etiqueta,
+    CondicionClima? condicion,
+    bool noche,
+  ) {
+    final activo = _escenario == condicion && _forzarNoche == noche;
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: () => setState(() {
+        _escenario = condicion;
+        _forzarNoche = noche;
+      }),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+        decoration: BoxDecoration(
+          color: activo ? kPrimaryColor : Colors.white,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Text(
+          etiqueta,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: activo ? Colors.white : kSoftTextColor,
+          ),
+        ),
       ),
     );
   }
@@ -227,5 +316,45 @@ class _Planta3DCardState extends State<Planta3DCard> {
       CondicionClima.nieve =>
         'Nieve: copos lentos, luz fría y la planta casi no se mueve.',
     };
+  }
+
+  /// Slider de crecimiento (solo demo): mueve la etapa del modelo 3D en vivo.
+  ///
+  /// Es la forma de mostrar "cómo crece a lo largo del tiempo" con una planta
+  /// recién escaneada, sin esperar días reales.
+  Widget _sliderEtapa(Planta3DSpec spec) {
+    final valor = (_etapaDemo ?? spec.etapaCrecimiento).clamp(0.15, 1.0);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 10, 0),
+      child: Row(
+        children: [
+          const Icon(Icons.trending_up_rounded, size: 16, color: kPrimaryColor),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Slider(
+              value: valor,
+              min: 0.15,
+              max: 1.0,
+              activeColor: kPrimaryColor,
+              label: '${(valor * 100).round()} %',
+              onChanged: (v) => setState(() => _etapaDemo = v),
+            ),
+          ),
+          SizedBox(
+            width: 38,
+            child: Text(
+              '${(valor * 100).round()}%',
+              textAlign: TextAlign.end,
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: kPrimaryColor,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
