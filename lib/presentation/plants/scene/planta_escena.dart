@@ -1,0 +1,330 @@
+import 'dart:math' as math;
+
+import 'package:cultiva_plus/data/models/clima.dart';
+import 'package:cultiva_plus/presentation/plants/models/planta_3d_spec.dart';
+import 'package:flutter/material.dart' hide Material;
+import 'package:flutter_scene/scene.dart';
+import 'package:vector_math/vector_math.dart' as vm;
+
+/// Altura (en unidades de escena) de la boca de la maceta: ahí nace el tallo.
+const double kBaseMaceta = 0.36;
+
+/// Construye el árbol de nodos 3D de una planta usando **solo primitivas**.
+///
+/// No carga ningún `.glb` ni descarga modelos: el "modelo simple" se genera en
+/// runtime a partir de [spec], así que sirve para cualquier especie que
+/// devuelva la API. El [clima] cambia tres cosas: la luz (en la vista), el
+/// balanceo por viento y las partículas de lluvia/nieve.
+List<Widget> nodosDePlanta(Planta3DSpec spec, {Clima? clima}) {
+  final materialMaceta = _pbr(const Color(0xFFB5623C), rough: 0.92);
+  final materialTierra = _pbr(const Color(0xFF4A3728), rough: 1.0);
+  final materialTallo = _pbr(spec.colorTallo, rough: 0.85);
+  final materialHoja = _pbr(spec.colorHoja, rough: 0.70);
+  final materialFlor = UnlitMaterial()..baseColorFactor = _rgba(spec.colorFlor);
+
+  final alto = spec.altura;
+
+  // Geometrías compartidas: se crean UNA vez y las reusan todos los nodos
+  // (misma identidad => un solo buffer en GPU).
+  final geoHoja = SphereGeometry(radius: 0.17, segments: 14, rings: 8);
+  final geoFlor = SphereGeometry(radius: 0.055, segments: 10, rings: 6);
+
+  return [
+    // ── La maceta NO se mueve: el viento sólo mueve la planta ──────────
+    SceneNode(
+      name: 'maceta',
+      children: [
+        SceneNode(
+          position: vm.Vector3(0, kBaseMaceta / 2, 0),
+          children: [
+            SceneMesh(
+              geometry: CylinderGeometry(
+                bottomRadius: 0.30,
+                topRadius: 0.38,
+                height: kBaseMaceta,
+                radialSegments: 24,
+              ),
+              material: materialMaceta,
+            ),
+          ],
+        ),
+        // Tierra: un disco con un poco de grosor (así la luz lo sombrea bien).
+        SceneNode(
+          position: vm.Vector3(0, kBaseMaceta - 0.015, 0),
+          children: [
+            SceneMesh(
+              geometry: CylinderGeometry(
+                bottomRadius: 0.345,
+                topRadius: 0.345,
+                height: 0.03,
+                radialSegments: 24,
+              ),
+              material: materialTierra,
+            ),
+          ],
+        ),
+      ],
+    ),
+
+    // ── La planta: crece al aparecer y se mece con el viento ───────────
+    SceneNode(
+      name: 'planta',
+      position: vm.Vector3(0, kBaseMaceta, 0),
+      components: [
+        ComponenteCrecimiento(escalaFinal: spec.etapaCrecimiento),
+        ComponenteBalanceo(
+          fuerzaViento: clima?.fuerzaViento ?? 0.15,
+          hayTormenta: clima?.condicion == CondicionClima.tormenta,
+        ),
+      ],
+      children: [
+        // Tallo
+        SceneNode(
+          position: vm.Vector3(0, alto / 2, 0),
+          children: [
+            SceneMesh(
+              geometry: CylinderGeometry(
+                bottomRadius: 0.05,
+                topRadius: 0.024,
+                height: alto,
+                radialSegments: 14,
+              ),
+              material: materialTallo,
+            ),
+          ],
+        ),
+        ..._hojas(
+          spec: spec,
+          alto: alto,
+          geometria: geoHoja,
+          material: materialHoja,
+        ),
+        ..._flores(
+          spec: spec,
+          alto: alto,
+          geometria: geoFlor,
+          material: materialFlor,
+        ),
+      ],
+    ),
+
+    ..._particulasDelClima(clima),
+  ];
+}
+
+/// Hojas repartidas en espiral alrededor del tallo (ángulo áureo).
+List<Widget> _hojas({
+  required Planta3DSpec spec,
+  required double alto,
+  required Geometry geometria,
+  required Material material,
+}) {
+  final hojas = <Widget>[];
+  for (var i = 0; i < spec.numeroHojas; i++) {
+    final avance = spec.numeroHojas == 1 ? 0.5 : i / (spec.numeroHojas - 1);
+    final angulo = i * 2.399963229728653; // 137.5°: el reparto de las plantas
+    final altura = 0.10 + avance * (alto * 0.90);
+    final radio = 0.16 + 0.06 * math.sin(i * 1.7);
+
+    hojas.add(
+      SceneNode(
+        position: vm.Vector3(
+          math.cos(angulo) * radio,
+          altura,
+          math.sin(angulo) * radio,
+        ),
+        // Giro (Y) para orientar la hoja hacia afuera...
+        rotation: vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), -angulo),
+        children: [
+          // ...e inclinación (Z) para que apunte hacia arriba.
+          SceneNode(
+            rotation: vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), 0.45),
+            // Esfera "aplastada" = hoja simple.
+            scale: vm.Vector3(1.0, 0.22, 0.55),
+            children: [SceneMesh(geometry: geometria, material: material)],
+          ),
+        ],
+      ),
+    );
+  }
+  return hojas;
+}
+
+/// Flores/frutos en la punta del tallo.
+List<Widget> _flores({
+  required Planta3DSpec spec,
+  required double alto,
+  required Geometry geometria,
+  required Material material,
+}) {
+  return [
+    for (var j = 0; j < spec.numeroFlores; j++)
+      SceneNode(
+        position: vm.Vector3(
+          math.cos(j * 2.1) * 0.10,
+          alto * 0.97 - j * 0.05,
+          math.sin(j * 2.1) * 0.10,
+        ),
+        children: [SceneMesh(geometry: geometria, material: material)],
+      ),
+  ];
+}
+
+/// Gotas de lluvia / copos de nieve, según el clima.
+List<Widget> _particulasDelClima(Clima? clima) {
+  final condicion = clima?.condicion;
+  if (condicion == null) return const [];
+
+  final esNieve = condicion == CondicionClima.nieve;
+  final esLluvia =
+      condicion == CondicionClima.llovizna ||
+      condicion == CondicionClima.lluvia ||
+      condicion == CondicionClima.tormenta;
+  if (!esNieve && !esLluvia) return const [];
+
+  final cantidad = esNieve
+      ? 20
+      : (condicion == CondicionClima.tormenta ? 44 : 30);
+
+  // `UnlitMaterial`: las gotas no necesitan iluminación (más barato).
+  final material = UnlitMaterial()
+    ..baseColorFactor = esNieve
+        ? vm.Vector4(0.95, 0.97, 1.00, 1.0)
+        : vm.Vector4(0.72, 0.86, 1.00, 1.0);
+
+  final geometria = SphereGeometry(
+    radius: esNieve ? 0.022 : 0.012,
+    segments: 6,
+    rings: 4,
+  );
+
+  // Semilla fija: la lluvia no "salta" cuando la escena se reconstruye.
+  final azar = math.Random(7);
+
+  return [
+    for (var i = 0; i < cantidad; i++)
+      SceneNode(
+        position: vm.Vector3(
+          (azar.nextDouble() - 0.5) * 1.7,
+          0.6 + azar.nextDouble() * 1.8,
+          (azar.nextDouble() - 0.5) * 1.7,
+        ),
+        components: [
+          ComponenteCaida(
+            velocidad: esNieve ? 0.30 : 1.50 + azar.nextDouble() * 0.60,
+            alturaMaxima: 2.40,
+            alturaMinima: 0.02,
+            fase: azar.nextDouble() * math.pi * 2,
+          ),
+        ],
+        children: [SceneMesh(geometry: geometria, material: material)],
+      ),
+  ];
+}
+
+// ─── Componentes (código que corre en cada frame) ──────────────────────
+
+/// Hace crecer la planta al aparecer: escala de 25 % a [escalaFinal] con un
+/// rebote suave al final (`easeOutBack`).
+class ComponenteCrecimiento extends Component {
+  ComponenteCrecimiento({this.escalaFinal = 0.85, this.duracionSegundos = 1.1});
+
+  final double escalaFinal;
+  final double duracionSegundos;
+
+  double _tiempo = 0;
+  bool _terminado = false;
+
+  @override
+  void update(double deltaSeconds) {
+    if (_terminado) return;
+
+    _tiempo += deltaSeconds;
+    final avance = (_tiempo / duracionSegundos).clamp(0.0, 1.0);
+
+    const c1 = 1.70158;
+    const c3 = c1 + 1;
+    final p = avance - 1;
+    final curva = 1 + c3 * p * p * p + c1 * p * p;
+
+    // 25 % de arranque + el resto por la curva: nunca arranca en 0 (invisible).
+    final escala = escalaFinal * (0.25 + 0.75 * curva);
+    node.scale = vm.Vector3.all(escala < 0 ? 0 : escala);
+
+    if (avance >= 1) _terminado = true;
+  }
+}
+
+/// Mece la planta desde la base. Con viento fuerte (o tormenta) se inclina más
+/// y más rápido.
+class ComponenteBalanceo extends Component {
+  ComponenteBalanceo({this.fuerzaViento = 0.2, this.hayTormenta = false});
+
+  final double fuerzaViento;
+  final bool hayTormenta;
+
+  double _tiempo = 0;
+
+  @override
+  void update(double deltaSeconds) {
+    final viento = fuerzaViento.clamp(0.0, 1.0);
+    _tiempo += deltaSeconds;
+
+    final amplitud = 0.02 + viento * 0.12 + (hayTormenta ? 0.05 : 0.0);
+    final velocidad = 0.8 + viento * 1.8 + (hayTormenta ? 0.9 : 0.0);
+    final angulo = math.sin(_tiempo * velocidad) * amplitud;
+
+    node.rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), angulo);
+  }
+}
+
+/// Hace caer una partícula (gota o copo) y la recicla arriba al tocar el suelo.
+class ComponenteCaida extends Component {
+  ComponenteCaida({
+    required this.velocidad,
+    required this.alturaMaxima,
+    required this.alturaMinima,
+    this.fase = 0,
+  });
+
+  final double velocidad;
+  final double alturaMaxima;
+  final double alturaMinima;
+  final double fase;
+
+  double _x = 0;
+  double _z = 0;
+
+  @override
+  void onMount() {
+    final posicion = node.position;
+    _x = posicion.x;
+    _z = posicion.z;
+  }
+
+  @override
+  void update(double deltaSeconds) {
+    var y = node.position.y - velocidad * deltaSeconds;
+    if (y < alturaMinima) y = alturaMaxima;
+
+    // Un pequeño vaivén para que no caigan en línea recta perfecta.
+    final vaiven = math.sin(y * 3.0 + fase) * 0.05;
+    node.position = vm.Vector3(_x + vaiven, y, _z);
+  }
+}
+
+// ─── Materiales ────────────────────────────────────────────────────────
+
+vm.Vector4 _rgba(Color color, {double alpha = 1.0}) =>
+    vm.Vector4(color.r, color.g, color.b, alpha);
+
+PhysicallyBasedMaterial _pbr(
+  Color color, {
+  double rough = 0.85,
+  double metal = 0.0,
+}) {
+  return PhysicallyBasedMaterial()
+    ..baseColorFactor = _rgba(color)
+    ..roughnessFactor = rough
+    ..metallicFactor = metal;
+}
