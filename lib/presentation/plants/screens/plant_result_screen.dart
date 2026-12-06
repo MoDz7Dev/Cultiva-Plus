@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:cultiva_plus/config/theme/app_theme.dart';
 import 'package:cultiva_plus/data/models/plant_identification.dart';
+import 'package:cultiva_plus/presentation/plants/models/planta_3d_spec.dart';
+import 'package:cultiva_plus/presentation/plants/widgets/planta_3d_card.dart';
 import 'package:flutter/material.dart';
 
 /// Pantalla que muestra el resultado de una identificación.
@@ -90,6 +92,12 @@ class PlantResultScreen extends StatelessWidget {
                   _etiquetas(),
                   const SizedBox(height: 22),
                   _resumen(nombreComun),
+                  const SizedBox(height: 24),
+                  // Modelo 3D generado al vuelo a partir de la identificación.
+                  // La tarjeta consulta el clima y la escena reacciona a él.
+                  Planta3DCard(
+                    spec: Planta3DSpec.desde(mejor: mejor, detalle: detalle),
+                  ),
                   if (identificacion.alternativas.isNotEmpty) ...[
                     const SizedBox(height: 24),
                     _otrasCoincidencias(),

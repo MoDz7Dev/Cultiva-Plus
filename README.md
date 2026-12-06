@@ -193,9 +193,13 @@ flutter run
 lib/
   main.dart                                        # punto de entrada (MaterialApp + tema)
   config/api_config.dart                           # URLs y tiempos del backend
+  config/feature_flags.dart                        # interruptor del 3D (kEnable3D)
+  config/entorno*.dart                             # detección de entorno (nativo vs web)
   config/theme/app_theme.dart                      # tema Material 3 y colores de marca
   data/models/plant_identification.dart            # modelos de la respuesta del API
+  data/models/clima.dart                           # clima + códigos WMO de Open-Meteo
   data/services/plant_api_service.dart             # cliente HTTP (/health, /identify, /plants)
+  data/services/clima_service.dart                 # clima actual (IP + Open-Meteo, sin claves)
   presentation/screens/home_screen.dart            # onboarding: 2 presentaciones + portada
   presentation/screens/scan_screen.dart            # cámara + galería + identificación real
   presentation/screens/plant_result_screen.dart    # ficha con el resultado de la identificación
@@ -208,12 +212,20 @@ lib/
   presentation/widgets/onboarding_illustrations.dart # ilustraciones animadas (escaneo / cuidados)
   presentation/widgets/welcome_slide.dart          # portada final con el botón "Escanea"
   presentation/widgets/*                           # botones, tarjetas y diálogos reutilizables
+  presentation/plants/models/planta_3d_spec.dart   # especificación 3D por especie (determinista)
+  presentation/plants/scene/planta_escena.dart     # modelo 3D procedural + componentes (clima)
+  presentation/plants/widgets/plant_3d_view.dart   # visor 3D (único que usa flutter_scene)
+  presentation/plants/widgets/planta_3d_card.dart  # tarjeta: clima + visor + explicación
 test/
   onboarding_test.dart                             # carrusel de presentación
   widget_test.dart                                 # inicio + navegación + layout
   plant_identification_test.dart                   # modelos
   plant_api_service_test.dart                      # cliente HTTP
   plant_result_screen_test.dart                    # pantalla de resultado
+  clima_test.dart                                  # modelo de clima + códigos WMO
+  clima_service_test.dart                          # cliente de clima (sin internet)
+  planta_3d_spec_test.dart                         # especificación 3D (sin GPU)
+  plant_3d_view_test.dart                          # visor y tarjeta en modo 2D
 android/  ios/  web/                               # proyectos nativos
 backend/                                           # API FastAPI (Pl@ntNet + Trefle)
 ```
@@ -256,6 +268,60 @@ Detalles de implementación:
 `HomeScreen` (onboarding) → `ScanScreen` → `PlantResultScreen`, con
 `Navigator.push` y `MaterialPageRoute`. `ScanScreen` libera la cámara antes de
 navegar y la reabre al volver.
+
+## Planta en 3D (procedural) y clima
+
+Cuando la API identifica una planta, `PlantResultScreen` muestra un **modelo 3D
+generado al vuelo**: no se descarga ni se versiona ningún `.glb`. La maceta, la
+tierra, el tallo, las hojas y las flores se arman con primitivas de
+[`flutter_scene`](https://pub.dev/packages/flutter_scene) a partir de lo que
+devolvieron Pl@ntNet y Trefle (porte, familia, luz y humedad que pide la ficha).
+
+| Archivo | Para qué |
+| --- | --- |
+| `config/feature_flags.dart` | Interruptor `kEnable3D` (se apaga solo en `flutter test`). |
+| `config/entorno*.dart` | Saber si corremos en tests sin romper la compilación web. |
+| `data/models/clima.dart` | Clima + traducción de los códigos WMO de Open-Meteo. |
+| `data/services/clima_service.dart` | Clima actual (IP + Open-Meteo, **sin claves**). |
+| `presentation/plants/models/planta_3d_spec.dart` | Especificación 3D determinista por especie. |
+| `presentation/plants/scene/planta_escena.dart` | Árbol de nodos 3D + componentes animados. |
+| `presentation/plants/widgets/plant_3d_view.dart` | Único archivo que conoce `flutter_scene`. |
+| `presentation/plants/widgets/planta_3d_card.dart` | Tarjeta: clima + visor + explicación. |
+
+**El clima cambia la escena** (y se explica en la tarjeta):
+
+| Clima | Qué pasa en el 3D |
+| --- | --- |
+| Despejado | Luz cálida y fuerte; las hojas se estiran hacia arriba. |
+| Noche | Luz azul tenue, ambiente bajo, casi sin balanceo. |
+| Lluvia / tormenta | Gotas cayendo y la planta se mece más (más aún en tormenta). |
+| Nieve | Copos lentos, luz fría, movimiento mínimo. |
+| Nublado / niebla | Luz gris suave y poco movimiento. |
+
+Si la consulta del clima falla (sin internet, servicio caído), la planta se
+dibuja con **luz neutra**: el clima es un adorno y nunca rompe la ficha.
+
+### ⚠️ Flutter GPU: obligatorio en Android/iOS
+
+`flutter_scene` dibuja sobre **Flutter GPU**, que hay que habilitar una vez:
+
+- **Desarrollo:** `flutter run --enable-flutter-gpu`
+- **Release:** ya está en el repo (`EnableFlutterGPU` en `AndroidManifest.xml` y
+  `FLTEnableFlutterGPU` en `Info.plist`). No hay que hacer nada más.
+- **Web:** no necesita nada (usa su propio backend WebGL2).
+
+Sin eso, el visor **no dibuja** (queda vacío) aunque el código esté bien. Es el
+único "gotcha" de esta feature.
+
+### Apagar el 3D
+
+```bash
+flutter run --dart-define=ENABLE_3D=false
+```
+
+También se apaga solo en `flutter test` (no hay GPU) y, si el dispositivo no
+puede con Flutter GPU, `SceneView` cae en un aviso discreto en vez de una
+pantalla roja.
 
 ## Reglas para contribuir
 
