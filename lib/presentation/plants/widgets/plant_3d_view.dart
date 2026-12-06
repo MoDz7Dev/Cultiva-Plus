@@ -1,0 +1,227 @@
+import 'dart:math' as math;
+
+import 'package:cultiva_plus/config/feature_flags.dart';
+import 'package:cultiva_plus/config/theme/app_colors.dart';
+import 'package:cultiva_plus/data/models/clima.dart';
+import 'package:cultiva_plus/presentation/plants/models/planta_3d_spec.dart';
+import 'package:cultiva_plus/presentation/plants/scene/planta_escena.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_scene/scene.dart';
+import 'package:vector_math/vector_math.dart' as vm;
+
+/// ─── Visor 3D de una planta identificada ──────────────────────────────
+///
+/// Es el **único** archivo de la app que conoce `flutter_scene`: si el paquete
+/// cambia de API (va por la 0.x), se arregla acá y ninguna pantalla se entera.
+///
+/// El modelo NO se descarga ni se carga de un `.glb`: se genera con primitivas
+/// a partir de [spec] (`planta_escena.dart`), y [clima] decide la luz, el
+/// balanceo y las partículas.
+class Plant3DView extends StatefulWidget {
+  const Plant3DView({
+    super.key,
+    required this.spec,
+    this.clima,
+    this.alto = 300,
+    this.habilitado,
+    this.fallback,
+  });
+
+  /// Parámetros del modelo (porte, altura, hojas, colores...).
+  final Planta3DSpec spec;
+
+  /// Clima actual: cambia luz, viento y lluvia/nieve.
+  final Clima? clima;
+
+  /// Alto del visor dentro de la ficha.
+  final double alto;
+
+  /// Permite apagar el 3D por pantalla o en tests. `null` = usar el flag
+  /// global ([kEnable3D]).
+  final bool? habilitado;
+
+  /// Qué mostrar si el 3D está apagado (por defecto, un aviso discreto).
+  final Widget? fallback;
+
+  @override
+  State<Plant3DView> createState() => _Plant3DViewState();
+}
+
+class _Plant3DViewState extends State<Plant3DView> {
+  Scene? _escena;
+
+  /// ¿Dibujamos 3D? `habilitado` manda; si es `null`, decide [kEnable3D].
+  bool get _activo => widget.habilitado ?? kEnable3D;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_activo) _obtenerEscena();
+  }
+
+  @override
+  void didUpdateWidget(covariant Plant3DView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_activo) return;
+
+    // El clima suele llegar DESPUÉS del primer frame (viene de internet):
+    // cuando llega, reajustamos la luz sin recrear la escena.
+    if (oldWidget.clima != widget.clima) {
+      _aplicarClima(_obtenerEscena());
+    }
+  }
+
+  /// Crea la escena la primera vez. En tests, con el 3D apagado, `Scene()`
+  /// nunca se construye y no se toca la GPU.
+  Scene _obtenerEscena() {
+    final existente = _escena;
+    if (existente != null) return existente;
+
+    final nueva = Scene();
+    _escena = nueva;
+    _aplicarClima(nueva);
+    return nueva;
+  }
+
+  /// Traduce el clima a luz direccional + intensidad del ambiente.
+  void _aplicarClima(Scene escena) {
+    final clima = widget.clima;
+
+    vm.Vector3 color;
+    double intensidad;
+    double ambiente;
+
+    if (clima == null) {
+      // Sin datos: luz neutra de estudio.
+      color = vm.Vector3(1.00, 0.98, 0.94);
+      intensidad = 3.0;
+      ambiente = 1.0;
+    } else if (clima.esDeNoche) {
+      color = vm.Vector3(0.55, 0.68, 1.00);
+      intensidad = 0.9;
+      ambiente = 0.35;
+    } else {
+      switch (clima.condicion) {
+        case CondicionClima.despejado:
+          color = vm.Vector3(1.00, 0.95, 0.82);
+          intensidad = 3.6;
+          ambiente = 1.15;
+        case CondicionClima.parcial:
+          color = vm.Vector3(1.00, 0.97, 0.90);
+          intensidad = 3.0;
+          ambiente = 1.00;
+        case CondicionClima.nublado:
+          color = vm.Vector3(0.85, 0.88, 0.95);
+          intensidad = 1.9;
+          ambiente = 0.80;
+        case CondicionClima.niebla:
+          color = vm.Vector3(0.88, 0.90, 0.95);
+          intensidad = 1.5;
+          ambiente = 0.70;
+        case CondicionClima.llovizna:
+        case CondicionClima.lluvia:
+          color = vm.Vector3(0.72, 0.80, 0.95);
+          intensidad = 1.6;
+          ambiente = 0.75;
+        case CondicionClima.tormenta:
+          color = vm.Vector3(0.60, 0.68, 0.88);
+          intensidad = 1.2;
+          ambiente = 0.60;
+        case CondicionClima.nieve:
+          color = vm.Vector3(0.85, 0.92, 1.00);
+          intensidad = 2.0;
+          ambiente = 0.90;
+      }
+    }
+
+    escena.directionalLight = DirectionalLight(
+      direction: vm.Vector3(-0.55, -1.20, -0.45),
+      color: color,
+      intensity: intensidad,
+    );
+    escena.environmentIntensity = ambiente;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_activo) {
+      return _marco(widget.fallback ?? const _AvisoSin3D());
+    }
+
+    return _marco(
+      SceneView(
+        _obtenerEscena(),
+        // 30 fps a propósito: las animaciones son lentas y así no gastamos
+        // batería dibujando 60 fps para nada.
+        maxFrameRate: 30,
+        cameraBuilder: _camara,
+        loadingBuilder: (context, progress) => const Center(
+          child: SizedBox(
+            width: 28,
+            height: 28,
+            child: CircularProgressIndicator(
+              strokeWidth: 2.4,
+              color: kPrimaryColor,
+            ),
+          ),
+        ),
+        // Si el dispositivo no puede con Flutter GPU (web sin WebGL2, driver
+        // viejo...), mostramos el aviso en vez de una pantalla roja.
+        errorBuilder: (context, error, retry) => const _AvisoSin3D(),
+        children: nodosDePlanta(widget.spec, clima: widget.clima),
+      ),
+    );
+  }
+
+  /// Cámara en órbita lenta alrededor de la planta.
+  Camera _camara(Duration transcurrido) {
+    final t = transcurrido.inMicroseconds / 1e6;
+    final alto = widget.spec.altura;
+    final centro = vm.Vector3(0, kBaseMaceta + alto * 0.42, 0);
+    final radio = 1.70 + alto * 0.95;
+
+    return PerspectiveCamera(
+      position:
+          centro +
+          vm.Vector3(
+            math.sin(t * 0.32) * radio,
+            0.28,
+            math.cos(t * 0.32) * radio,
+          ),
+      target: centro,
+      fovRadiansY: 38 * math.pi / 180,
+    );
+  }
+
+  Widget _marco(Widget hijo) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: SizedBox(height: widget.alto, width: double.infinity, child: hijo),
+    );
+  }
+}
+
+/// Aviso sobrio cuando no se puede dibujar 3D (web viejo, GPU no disponible).
+class _AvisoSin3D extends StatelessWidget {
+  const _AvisoSin3D();
+
+  @override
+  Widget build(BuildContext context) {
+    return const ColoredBox(
+      color: kHeroSurfaceColor,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.view_in_ar_outlined, size: 38, color: kLeafColor),
+            SizedBox(height: 8),
+            Text(
+              'Vista 3D no disponible',
+              style: TextStyle(fontSize: 13, color: kSoftTextColor),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
