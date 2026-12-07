@@ -1,4 +1,4 @@
-import 'dart:math' as math;
+import 'dart:async';
 
 import 'package:cultiva_plus/config/theme/app_colors.dart';
 import 'package:cultiva_plus/data/models/clima.dart';
@@ -8,9 +8,11 @@ import 'package:cultiva_plus/data/models/evento_cultivo.dart';
 import 'package:cultiva_plus/data/services/alertas.dart';
 import 'package:cultiva_plus/data/services/analisis_foto.dart';
 import 'package:cultiva_plus/data/services/balance_hidrico.dart';
+import 'package:cultiva_plus/data/services/clima_simulado.dart';
 import 'package:cultiva_plus/data/services/cultivo_repositorio.dart';
 import 'package:cultiva_plus/data/services/manejo_cultivo.dart';
 import 'package:cultiva_plus/data/services/motor_crecimiento.dart';
+import 'package:cultiva_plus/data/services/notificaciones_service.dart';
 import 'package:cultiva_plus/data/services/simulacion_campo.dart';
 import 'package:cultiva_plus/presentation/garden/widgets/grafico_salud.dart';
 import 'package:cultiva_plus/presentation/garden/widgets/parcela_view.dart';
@@ -66,6 +68,43 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
   /// Método de riego con el que se maneja la parcela.
   MetodoRiego _riego = MetodoRiego.goteo;
 
+  /// Fecha del recordatorio de riego programado (null si no hay).
+  DateTime? _recordatorio;
+
+  /// Fecha de siembra original, para poder volver al "hoy real".
+  late final DateTime _siembraReal = widget.cultivo.fechaSiembra;
+
+  /// Reloj automático: 0 = detenido; 1/7/30 = días que suma por tick.
+  int _velocidad = 0;
+  Timer? _reloj;
+  bool _avanzando = false;
+
+  /// Id estable de las notificaciones de este cultivo.
+  int get _idRecordatorio =>
+      NotificacionesService.idDe(_cultivo.id, base: 5000);
+
+  @override
+  void initState() {
+    super.initState();
+    _leerRecordatorio();
+  }
+
+  /// Recupera el recordatorio guardado (el plugin ya lo tiene en el sistema).
+  Future<void> _leerRecordatorio() async {
+    final fecha = await NotificacionesService.instancia.recordatorioProgramado(
+      _idRecordatorio,
+    );
+    if (!mounted) return;
+    setState(() => _recordatorio = fecha);
+  }
+
+  @override
+  void dispose() {
+    // El reloj no puede quedar vivo si se sale de la ficha.
+    _reloj?.cancel();
+    super.dispose();
+  }
+
   /// Clima que se usa para la escena y las alertas.
   Clima? get _climaEfectivo {
     final base = widget.clima;
@@ -88,11 +127,16 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
     );
   }
 
-  /// Humedad estimada según el escenario (lluvia = más húmedo).
-  double get _humedadSimulada => switch (_escenario) {
+  /// Condición que se está simulando: la elegida o, si no hay, el clima real.
+  CondicionClima get _condicionActual =>
+      _escenario ?? _climaEfectivo?.condicion ?? CondicionClima.despejado;
+
+  /// Humedad estimada según la condición (lluvia = más húmedo, nieve = 80 %).
+  double get _humedadSimulada => switch (_condicionActual) {
     CondicionClima.lluvia || CondicionClima.llovizna => 85,
     CondicionClima.tormenta => 92,
     CondicionClima.niebla => 88,
+    CondicionClima.nieve => 80,
     CondicionClima.despejado => 45,
     _ => 65,
   };
@@ -103,29 +147,20 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
     return _temperaturaDemo ?? base;
   }
 
-  /// Días de clima + el "hoy" simulado, para que el clima elegido mueva
-  /// de verdad el agua y el crecimiento.
+  /// Histórico + el escenario elegido.
+  ///
+  /// El escenario reemplaza los **últimos 3 días** (hoy incluido) con cifras
+  /// coherentes de ET0 y aporte de agua, así el agua del suelo, el estrés y
+  /// las alertas reaccionan de verdad al cambiar el clima.
   List<ClimaDiario> get _diasSimulados {
-    final base = [...widget.dias];
-    final temperatura = _temperaturaActual;
+    // Sin ajustes manuales, el histórico se usa tal cual (datos reales).
+    if (_escenario == null && _temperaturaDemo == null) return widget.dias;
 
-    final lluvia = switch (_escenario) {
-      CondicionClima.llovizna => 8.0,
-      CondicionClima.lluvia => 20.0,
-      CondicionClima.tormenta => 35.0,
-      _ => 0.0,
-    };
-
-    base.add(
-      ClimaDiario(
-        fecha: DateTime.now(),
-        temperaturaMaxC: temperatura + 6,
-        temperaturaMinC: temperatura - 6,
-        lluviaMm: lluvia,
-        et0Mm: 3.5 + math.max(0, temperatura - 25) * 0.3,
-      ),
+    return ClimaSimulado.conEscenario(
+      historico: widget.dias,
+      condicion: _condicionActual,
+      temperaturaC: _temperaturaActual,
     );
-    return base;
   }
 
   /// Riesgo de plaga según la humedad y la temperatura simuladas.
@@ -163,8 +198,184 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
       _recalcular();
     });
     await _guardar();
+
+    // Ya está regada: el recordatorio de riego deja de tener sentido.
+    if (_recordatorio != null) {
+      await NotificacionesService.instancia.cancelarRecordatorio(
+        _idRecordatorio,
+      );
+      if (mounted) setState(() => _recordatorio = null);
+    }
+
     if (!mounted) return;
     _avisar('${_cultivo.nombreComun} regada.');
+  }
+
+  /// Programa (o quita) el recordatorio de riego: próxima 7 de la mañana.
+  Future<void> _alternarRecordatorio() async {
+    final avisos = NotificacionesService.instancia;
+
+    if (_recordatorio != null) {
+      await avisos.cancelarRecordatorio(_idRecordatorio);
+      if (!mounted) return;
+      setState(() => _recordatorio = null);
+      _avisar('Recordatorio de riego cancelado.');
+      return;
+    }
+
+    if (!avisos.permitidas) {
+      final ok = await avisos.activar();
+      if (!mounted) return;
+      if (!ok) {
+        _avisar('No se pudieron activar los avisos. Revisá los permisos.');
+        return;
+      }
+    }
+
+    final cuando = NotificacionesService.proximaManana(DateTime.now());
+    final programado = await avisos.programarRecordatorio(
+      id: _idRecordatorio,
+      titulo: 'Hora de regar · ${_cultivo.nombreComun}',
+      cuerpo:
+          'El suelo está al ${_progreso.porcentajeAgua} %. Revisá y regá si '
+          'hace falta.',
+      cuando: cuando,
+    );
+    if (!mounted) return;
+
+    if (!programado) {
+      _avisar('No se pudo programar el recordatorio.');
+      return;
+    }
+
+    setState(() => _recordatorio = cuando);
+    _avisar(
+      'Te recuerdo regar ${_diaCorto(cuando)} a las '
+      '${NotificacionesService.horaRecordatorio}:00.',
+    );
+  }
+
+  /// "hoy" / "mañana" / "12/6" para los mensajes del recordatorio.
+  String _diaCorto(DateTime fecha) {
+    final ahora = DateTime.now();
+    final dias = DateTime(
+      fecha.year,
+      fecha.month,
+      fecha.day,
+    ).difference(DateTime(ahora.year, ahora.month, ahora.day)).inDays;
+
+    if (dias == 0) return 'hoy';
+    if (dias == 1) return 'mañana';
+    return 'el ${fecha.day}/${fecha.month}';
+  }
+
+  // ── Tiempo simulado (saltos de días + reloj) ─────────────────────────
+
+  /// Adelanta [dias] la fecha de siembra: el motor (GDD), el agua, la parcela
+  /// y el 3D se recalculan al instante.
+  Future<void> _adelantar(int dias) async {
+    if (dias <= 0) return;
+
+    setState(() {
+      _cultivo = _cultivo.conFecha(
+        _cultivo.fechaSiembra.subtract(Duration(days: dias)),
+      );
+      _recalcular();
+    });
+    await _guardar();
+  }
+
+  /// Deshace la simulación: vuelve a la fecha de siembra real.
+  Future<void> _volverAHoy() async {
+    _detenerReloj();
+    if (_cultivo.fechaSiembra == _siembraReal) return;
+
+    setState(() {
+      _cultivo = _cultivo.conFecha(_siembraReal);
+      _recalcular();
+    });
+    await _guardar();
+    if (!mounted) return;
+    _avisar('Volvimos a la fecha real: día ${_progreso.dias}.');
+  }
+
+  /// Enciende el reloj automático (x1/x7/x30 días por segundo) o lo apaga si
+  /// se toca la misma velocidad.
+  void _cambiarVelocidad(int velocidad) {
+    _reloj?.cancel();
+    _reloj = null;
+
+    if (_velocidad == velocidad) {
+      setState(() => _velocidad = 0);
+      return;
+    }
+
+    setState(() => _velocidad = velocidad);
+
+    _reloj = Timer.periodic(const Duration(milliseconds: 900), (_) async {
+      if (!mounted || _avanzando) return;
+
+      _avanzando = true;
+      try {
+        if (_progreso.progreso >= 1) {
+          _detenerReloj(aviso: true);
+          return;
+        }
+
+        await _adelantar(velocidad);
+        if (!mounted) return;
+        if (_progreso.progreso >= 1) _detenerReloj(aviso: true);
+      } finally {
+        _avanzando = false;
+      }
+    });
+  }
+
+  void _detenerReloj({bool aviso = false}) {
+    _reloj?.cancel();
+    _reloj = null;
+    if (!mounted) return;
+
+    setState(() => _velocidad = 0);
+    if (aviso) _avisar('Ciclo completo: el cultivo llegó a la madurez.');
+  }
+
+  /// Alertas agronómicas del cultivo tal como se ven ahora mismo.
+  List<Alerta> get _alertasActuales => Alertas.evaluar(
+    hidrico: _hidrico,
+    clima: _climaEfectivo,
+    dias: _diasSimulados,
+  );
+
+  /// Activa los avisos del sistema y manda una notificación con las alertas
+  /// críticas del cultivo (o explica por qué no hay nada que avisar).
+  Future<void> _avisarAlertas() async {
+    final avisos = NotificacionesService.instancia;
+    final alertas = _alertasActuales;
+
+    if (!avisos.permitidas) {
+      final ok = await avisos.activar();
+      if (!mounted) return;
+      if (!ok) {
+        _avisar('No se pudieron activar los avisos. Revisá los permisos.');
+        return;
+      }
+    }
+
+    final enviado = await avisos.avisarAlertas(
+      nombre: _cultivo.nombreComun,
+      alertas: alertas,
+      id: 200,
+    );
+    if (!mounted) return;
+
+    if (enviado) {
+      _avisar('Te avisamos por notificación.');
+    } else if (alertas.every((alerta) => !alerta.critica)) {
+      _avisar('Sin alertas críticas: el cultivo está al día.');
+    } else {
+      _avisar('Ya te avisamos de esto hace poco.');
+    }
   }
 
   /// Vuelve a medir la salud sobre la foto guardada y la suma al historial.
@@ -264,6 +475,14 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
         ),
         actions: [
           IconButton(
+            tooltip: 'Avisarme de alertas críticas',
+            onPressed: _avisarAlertas,
+            icon: const Icon(
+              Icons.notifications_none_outlined,
+              color: kPrimaryColor,
+            ),
+          ),
+          IconButton(
             tooltip: 'Regar',
             onPressed: _regar,
             icon: const Icon(Icons.water_drop_outlined, color: kPrimaryColor),
@@ -294,6 +513,8 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
           ],
           const SizedBox(height: 14),
           _estado(),
+          const SizedBox(height: 14),
+          _tiempo(),
           const SizedBox(height: 18),
           _climaSimulado(),
           const SizedBox(height: 14),
@@ -466,7 +687,201 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
                 : (salud >= 45 ? kAmberColor : kErrorColor),
           ),
         ],
+        const SizedBox(height: 12),
+        _filaRecordatorio(),
       ],
+    );
+  }
+
+  /// Recordatorio de riego: se programa para la próxima 7 de la mañana y
+  /// desaparece solo cuando el cultivo se riega.
+  Widget _filaRecordatorio() {
+    final activo = _recordatorio;
+
+    return SizedBox(
+      width: double.infinity,
+      child: OutlinedButton.icon(
+        onPressed: _alternarRecordatorio,
+        icon: Icon(
+          activo == null ? Icons.alarm_add_outlined : Icons.alarm_on_outlined,
+          size: 18,
+          color: kPrimaryColor,
+        ),
+        label: Text(
+          activo == null
+              ? 'Recordarme regar'
+              : 'Aviso ${_diaCorto(activo)} a las '
+                    '${NotificacionesService.horaRecordatorio}:00 · quitar',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 12),
+        ),
+      ),
+    );
+  }
+
+  /// Panel de tiempo: saltos de días y reloj automático.
+  ///
+  /// Mueve la fecha de siembra, así que el motor de GDD, el agua del suelo, la
+  /// parcela y el 3D se recalculan en vivo: el cultivo "crece" en segundos.
+  Widget _tiempo() {
+    final dia = _progreso.dias;
+    final restantes = _progreso.diasRestantes;
+
+    final String detalle;
+    if (_progreso.progreso >= 1) {
+      detalle = 'Ciclo completo · día $dia';
+    } else if (restantes == null) {
+      detalle = 'Día $dia · sembrado hoy';
+    } else {
+      detalle = 'Día $dia · faltan ~$restantes';
+    }
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.schedule_outlined,
+                size: 15,
+                color: kPrimaryColor,
+              ),
+              const SizedBox(width: 6),
+              const Text(
+                'Tiempo',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: kTextColor,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  detalle,
+                  textAlign: TextAlign.right,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 11, color: kSoftTextColor),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final dias in const [1, 7, 30])
+                _chipTiempo('+$dias d', () => _adelantar(dias)),
+              _chipTiempo('Hoy', _volverAHoy, icono: Icons.restore),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              const Text(
+                'Reloj',
+                style: TextStyle(fontSize: 10.5, color: kSoftTextColor),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final velocidad in const [1, 7, 30])
+                      _chipReloj(velocidad),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (_velocidad > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                'Corriendo a x$_velocidad días por segundo…',
+                style: const TextStyle(fontSize: 10, color: kPrimaryColor),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Botón tipo chip para los saltos de días.
+  Widget _chipTiempo(String etiqueta, VoidCallback alTocar, {IconData? icono}) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: alTocar,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: kSurfaceColor,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icono != null) ...[
+              Icon(icono, size: 12, color: kPrimaryColor),
+              const SizedBox(width: 4),
+            ],
+            Text(
+              etiqueta,
+              style: const TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                color: kTextColor,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Chip de velocidad del reloj: play al tocar, pausa si está activo.
+  Widget _chipReloj(int velocidad) {
+    final activo = _velocidad == velocidad;
+    final color = activo ? Colors.white : kSoftTextColor;
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: () => _cambiarVelocidad(velocidad),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+        decoration: BoxDecoration(
+          color: activo ? kPrimaryColor : kSurfaceColor,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              activo ? Icons.pause : Icons.play_arrow,
+              size: 12,
+              color: color,
+            ),
+            Text(
+              'x$velocidad',
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                color: color,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -961,6 +1376,8 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
                 _chipClima(etiqueta, condicion, noche),
             ],
           ),
+          const SizedBox(height: 6),
+          _notaDelEscenario(),
           _sliderParametro(
             'Temperatura',
             temperatura.toDouble(),
@@ -985,6 +1402,34 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
     );
   }
 
+  /// Explica qué le hace el escenario al agua del suelo: con un solo día de
+  /// simulación el cambio se perdía y parecía que el número no se movía.
+  Widget _notaDelEscenario() {
+    final condicion = _condicionActual;
+    final et0 = ClimaSimulado.et0De(condicion, _temperaturaActual);
+    final aporte = ClimaSimulado.aporteDeAgua(condicion);
+    final dias = ClimaSimulado.diasDeEscenario;
+
+    final texto = aporte > 0
+        ? 'Últimos $dias días con este clima: +${aporte.round()} mm y ET0 '
+              '${et0.toStringAsFixed(1)} mm/día.'
+        : 'Últimos $dias días con este clima: ET0 ${et0.toStringAsFixed(1)} '
+              'mm/día y nada de lluvia.';
+
+    return Row(
+      children: [
+        const Icon(Icons.water_drop_outlined, size: 11, color: kSoftTextColor),
+        const SizedBox(width: 4),
+        Expanded(
+          child: Text(
+            texto,
+            style: const TextStyle(fontSize: 9.5, color: kSoftTextColor),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _chipClima(String etiqueta, CondicionClima? condicion, bool noche) {
     final activo = _escenario == condicion && _forzarNoche == noche;
 
@@ -993,6 +1438,13 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
       onTap: () => setState(() {
         _escenario = condicion;
         _forzarNoche = noche;
+
+        // La nieve sólo tiene sentido con frío: llevamos el termómetro a 0 °C
+        // (y el día simulado fuerza bajo cero, así salta la alerta de helada).
+        if (condicion == CondicionClima.nieve) {
+          _temperaturaDemo = 0;
+        }
+
         _recalcular();
       }),
       child: Container(

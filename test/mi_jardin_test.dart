@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 http.Response _json(Object cuerpo) => http.Response.bytes(
   utf8.encode(jsonEncode(cuerpo)),
@@ -44,6 +45,11 @@ Cultivo _maiz({required DateTime sembrado}) => Cultivo.desde(
 );
 
 void main() {
+  setUp(() {
+    // El servicio de avisos guarda preferencias: en tests se simulan.
+    SharedPreferences.setMockInitialValues({});
+  });
+
   testWidgets('sin cultivos muestra el estado vacío y el botón', (
     tester,
   ) async {
@@ -181,5 +187,31 @@ void main() {
 
     // Si algún Row/Wrap desborda, Flutter lanza un error de layout.
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('la campana pide permiso y avisa si el sistema lo niega', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MiJardinScreen(
+          repositorio: CultivoRepositorioMemoria(),
+          climaServicio: _climaFalso(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('Activar avisos del sistema'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Activar avisos del sistema'));
+    await tester.pumpAndSettle();
+
+    // En `flutter test` no hay plugin nativo: el servicio responde que no.
+    expect(
+      find.textContaining('No se pudieron activar los avisos'),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('Activar avisos del sistema'), findsOneWidget);
   });
 }

@@ -72,7 +72,10 @@ class BalanceHidrico {
 
     var mm = _aguaInicialMm;
 
-    for (var i = 1; i <= totalDias; i++) {
+    // Se cuenta desde el día de siembra (i = 0) hasta hoy, ambos incluidos:
+    // un cultivo sembrado hoy ya evapora hoy, así el agua responde al clima
+    // desde el primer día (antes se quedaba clavada en el 60 % inicial).
+    for (var i = 0; i <= totalDias; i++) {
       final fecha = desde.add(Duration(days: i));
       final clima = porFecha[fecha];
 

@@ -2,10 +2,12 @@ import 'package:cultiva_plus/config/feature_flags.dart';
 import 'package:cultiva_plus/config/theme/app_colors.dart';
 import 'package:cultiva_plus/data/models/clima_diario.dart';
 import 'package:cultiva_plus/data/models/cultivo.dart';
+import 'package:cultiva_plus/data/services/alertas.dart';
 import 'package:cultiva_plus/data/services/clima_service.dart';
 import 'package:cultiva_plus/data/services/cultivo_repositorio.dart';
 import 'package:cultiva_plus/data/services/demo_seed.dart';
 import 'package:cultiva_plus/data/services/motor_crecimiento.dart';
+import 'package:cultiva_plus/data/services/notificaciones_service.dart';
 import 'package:cultiva_plus/presentation/garden/screens/cultivo_detalle_screen.dart';
 import 'package:cultiva_plus/presentation/garden/widgets/cultivo_card.dart';
 import 'package:cultiva_plus/presentation/scan/screens/scan_screen.dart';
@@ -39,10 +41,29 @@ class _MiJardinScreenState extends State<MiJardinScreen> {
   List<ClimaDiario> _dias = const [];
   bool _cargando = true;
 
+  /// ¿El usuario aceptó recibir avisos del sistema?
+  bool _avisosActivos = false;
+
   @override
   void initState() {
     super.initState();
-    _cargar();
+    _inicio();
+  }
+
+  /// Primero el estado de los avisos y después los datos: así el chequeo del
+  /// clima en [_cargar] ya sabe si puede notificar (y no se pierde el aviso
+  /// de la primera carga).
+  Future<void> _inicio() async {
+    await _prepararAvisos();
+    await _cargar();
+  }
+
+  /// Lee (o prepara) el plugin de notificaciones y refleja el estado real.
+  Future<void> _prepararAvisos() async {
+    final avisos = NotificacionesService.instancia;
+    await avisos.inicializar();
+    if (!mounted) return;
+    setState(() => _avisosActivos = avisos.permitidas);
   }
 
   @override
@@ -64,6 +85,81 @@ class _MiJardinScreenState extends State<MiJardinScreen> {
       _dias = dias;
       _cargando = false;
     });
+
+    // Aviso al sistema si el clima de hoy trae algo crítico (1 vez cada 12 h).
+    await _avisarAlertasDelClima(dias);
+
+    // Mantiene los recordatorios de riego al día (7:00, sólo si hace falta).
+    await _programarRecordatoriosDeRiego(cultivos);
+  }
+
+  /// Deja programado un recordatorio para los cultivos sedientos y cancela el
+  /// de los que ya tienen agua. Es idempotente (el mismo id se reemplaza).
+  Future<void> _programarRecordatoriosDeRiego(List<Cultivo> cultivos) async {
+    final avisos = NotificacionesService.instancia;
+    if (!avisos.permitidas) return;
+
+    final proxima = NotificacionesService.proximaManana(DateTime.now());
+
+    for (final cultivo in cultivos) {
+      final progreso = MotorCrecimiento.calcular(cultivo: cultivo, dias: _dias);
+      final id = NotificacionesService.idDe(cultivo.id, base: 5000);
+
+      if (!progreso.necesitaRiego) {
+        await avisos.cancelarRecordatorio(id);
+        continue;
+      }
+
+      await avisos.programarRecordatorio(
+        id: id,
+        titulo: 'Hora de regar · ${cultivo.nombreComun}',
+        cuerpo:
+            'El suelo está al ${progreso.porcentajeAgua} %. Regá para no '
+            'frenar el crecimiento.',
+        cuando: proxima,
+      );
+    }
+  }
+
+  /// Notifica heladas, calor extremo, lluvia fuerte o viento si hay algo
+  /// crítico hoy. El cooldown lo maneja [NotificacionesService].
+  Future<void> _avisarAlertasDelClima(List<ClimaDiario> dias) async {
+    if (dias.isEmpty) return;
+
+    final alertas = Alertas.evaluar(dias: dias);
+    await NotificacionesService.instancia.avisarAlertas(
+      nombre: 'Mi jardín',
+      alertas: alertas,
+    );
+  }
+
+  /// Enciende o apaga los avisos del sistema (campana de la barra superior).
+  Future<void> _alternarAvisos() async {
+    final avisos = NotificacionesService.instancia;
+
+    if (avisos.permitidas) {
+      await avisos.desactivar();
+      if (!mounted) return;
+      setState(() => _avisosActivos = false);
+      _avisar('Avisos desactivados.');
+      return;
+    }
+
+    final ok = await avisos.activar();
+    if (!mounted) return;
+    setState(() => _avisosActivos = ok);
+
+    if (!ok) {
+      _avisar('No se pudieron activar los avisos. Revisá los permisos.');
+      return;
+    }
+
+    await avisos.mostrar(
+      titulo: 'Avisos activados 🌱',
+      cuerpo: 'Te avisamos de heladas, sequías y calor extremo.',
+    );
+    if (!mounted) return;
+    _avisar('Listo: te avisamos cuando haya una alerta crítica.');
   }
 
   Future<void> _abrirEscaner() async {
@@ -163,6 +259,18 @@ class _MiJardinScreenState extends State<MiJardinScreen> {
           ),
         ),
         actions: [
+          IconButton(
+            tooltip: _avisosActivos
+                ? 'Desactivar avisos'
+                : 'Activar avisos del sistema',
+            onPressed: _alternarAvisos,
+            icon: Icon(
+              _avisosActivos
+                  ? Icons.notifications_active_outlined
+                  : Icons.notifications_none_outlined,
+              color: _avisosActivos ? kPrimaryColor : kTextColor,
+            ),
+          ),
           if (kModoDemo)
             IconButton(
               tooltip: 'Cargar jardín de ejemplo',

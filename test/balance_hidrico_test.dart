@@ -103,4 +103,41 @@ void main() {
     expect(estado.milimetros, BalanceHidrico.capacidadMm);
     expect(estado.aguaSuelo, 1);
   });
+
+  test('sembrado hoy, el agua ya responde al clima del día', () {
+    // Antes el balance no contaba ningún día y el agua se quedaba en el 60 %
+    // inicial: el panel de clima parecía no hacer nada.
+    final seco = BalanceHidrico.calcular(
+      cultivo: maiz(diasAtras: 0),
+      dias: [
+        ClimaDiario(
+          fecha: hoy,
+          temperaturaMaxC: 34,
+          temperaturaMinC: 20,
+          lluviaMm: 0,
+          et0Mm: 7,
+        ),
+      ],
+      hoy: hoy,
+    );
+    final lluvioso = BalanceHidrico.calcular(
+      cultivo: maiz(diasAtras: 0),
+      dias: [
+        ClimaDiario(
+          fecha: hoy,
+          temperaturaMaxC: 26,
+          temperaturaMinC: 18,
+          lluviaMm: 20,
+          et0Mm: 1,
+        ),
+      ],
+      hoy: hoy,
+    );
+
+    // 36 mm iniciales − 7 mm de ET0 de hoy.
+    expect(seco.milimetros, 29);
+    // 36 + 20 − 1: la lluvia del día carga el suelo.
+    expect(lluvioso.milimetros, 55);
+    expect(lluvioso.aguaSuelo, greaterThan(seco.aguaSuelo));
+  });
 }

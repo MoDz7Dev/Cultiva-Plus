@@ -113,4 +113,55 @@ void main() {
     expect(progreso.escalaPlanta, inInclusiveRange(0.15, 1.0));
     expect(progreso.etiquetaEtapa, isNotEmpty);
   });
+
+  test('cada especie nueva usa su propia tabla, no el respaldo', () {
+    ProgresoCultivo con(String nombre, String cientifico) =>
+        MotorCrecimiento.calcular(
+          cultivo: Cultivo.desde(
+            mejor: CandidatoPlanta(
+              nombreComun: nombre,
+              nombreCientifico: cientifico,
+              esCultivo: true,
+            ),
+            fechaSiembra: hoy.subtract(const Duration(days: 30)),
+            id: nombre,
+          ),
+          dias: diasConMedia(20, 30),
+          hoy: hoy,
+        );
+
+    // GDD del ciclo por especie (tabla de referencia agronómica).
+    expect(con('Caña de azúcar', 'Saccharum officinarum').gddCiclo, 4800);
+    expect(con('Plátano', 'Musa paradisiaca').gddCiclo, 2000);
+    expect(con('Naranja', 'Citrus sinensis').gddCiclo, 2200);
+    expect(con('Aguacate', 'Persea americana').gddCiclo, 3600);
+    expect(con('Arroz', 'Oryza sativa').gddCiclo, 1800);
+    expect(con('Cacao', 'Theobroma cacao').gddCiclo, 3000);
+
+    // La caña tiene base 18 °C: con media 20 sólo suma 2 GDD por día.
+    final cana = con('Caña de azúcar', 'Saccharum officinarum');
+    expect(cana.gddAcumulados, closeTo(30 * 2.0, 0.001));
+
+    // Y por eso avanza mucho más lento que el arroz (base 12, ciclo 1800).
+    expect(cana.progreso, lessThan(con('Arroz', 'Oryza sativa').progreso));
+  });
+
+  test('la papaya no cae en la tabla de la papa', () {
+    // 'papa' es subcadena de 'papaya': el orden de la tabla lo evita.
+    final papaya = MotorCrecimiento.calcular(
+      cultivo: Cultivo.desde(
+        mejor: const CandidatoPlanta(
+          nombreComun: 'Papaya',
+          nombreCientifico: 'Carica papaya',
+          esCultivo: true,
+        ),
+        fechaSiembra: hoy.subtract(const Duration(days: 10)),
+        id: 'papaya-1',
+      ),
+      dias: diasConMedia(20, 10),
+      hoy: hoy,
+    );
+
+    expect(papaya.gddCiclo, 3000);
+  });
 }

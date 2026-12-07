@@ -58,6 +58,37 @@ void main() {
     expect(maiz.altura, greaterThan(lechuga.altura));
   });
 
+  test('reconoce caña, palmera, cítricos, cactus y trepadoras', () {
+    expect(PerfilCultivo.para('Caña de azúcar'), PerfilCultivo.cana);
+    expect(PerfilCultivo.para('Plátano'), PerfilCultivo.palmera);
+    expect(PerfilCultivo.para('Banano'), PerfilCultivo.palmera);
+    expect(PerfilCultivo.para('Naranja'), PerfilCultivo.citrico);
+    expect(PerfilCultivo.para('Limón'), PerfilCultivo.citrico);
+    expect(PerfilCultivo.para('Cactus'), PerfilCultivo.cactacea);
+    expect(PerfilCultivo.para('Monstera'), PerfilCultivo.trepadora);
+    expect(PerfilCultivo.para('Vid'), PerfilCultivo.trepadora);
+  });
+
+  test('cada perfil tiene los rasgos que lo hacen distinto', () {
+    // La caña no crece en maceta y sale en matas de varios tallos.
+    expect(PerfilCultivo.cana.sinMaceta, isTrue);
+    expect(PerfilCultivo.cana.tallos, greaterThan(1));
+    expect(PerfilCultivo.palmera.sinMaceta, isTrue);
+
+    // Los cultivos de siempre sí van en maceta.
+    expect(PerfilCultivo.cereal.sinMaceta, isFalse);
+    expect(PerfilCultivo.solanacea.sinMaceta, isFalse);
+
+    // Tubérculos: el fruto está bajo tierra, no colgando.
+    expect(PerfilCultivo.tuberculo.frutoSubterraneo, isTrue);
+    expect(PerfilCultivo.solanacea.frutoSubterraneo, isFalse);
+
+    // El cactus no tiene hojas y el cítrico abre la copa.
+    expect(PerfilCultivo.cactacea.sinHojas, isTrue);
+    expect(PerfilCultivo.hojaVerde.sinHojas, isFalse);
+    expect(PerfilCultivo.citrico.copa, greaterThan(PerfilCultivo.arbol.copa));
+  });
+
   test('las hojas visibles crecen con la etapa', () {
     final adulta = Planta3DSpec.desde(
       mejor: const CandidatoPlanta(

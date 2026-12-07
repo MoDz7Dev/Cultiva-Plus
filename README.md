@@ -310,8 +310,13 @@ GDD del día = max(0, (Tmax + Tmin) / 2 − Tbase)
 progreso    = GDD acumulados / GDD del ciclo
 ```
 
-- `Tbase` y `GDD del ciclo` salen de una tabla por cultivo (maíz, papa, tomate,
-  café...) y, si la especie no está, se usan valores por porte.
+- `Tbase` y `GDD del ciclo` salen de una tabla por cultivo con valores de
+  referencia agronómica: cereales (maíz, trigo, cebada, avena, sorgo, arroz),
+  raíces (papa, yuca, lechuga), hortalizas (tomate, frijol), perennes (café,
+  cacao, mango, aguacate, cítricos, papaya) y tropicales (caña, plátano,
+  banano, coco). Si la especie no está, se usan valores por porte.
+- Las claves se buscan por subcadena y **las específicas van primero**: así
+  `papaya` no cae en la tabla de `papa`.
 - Los días de clima vienen de Open-Meteo (`diasRecientes`, con `past_days`).
 - Si falta el clima de algún día, se estima con una media de respaldo y el
   resultado se marca **"estimado"** en la tarjeta (nunca miente).
@@ -349,13 +354,18 @@ Pensado para exponer sin esperar días ni depender del clima/red:
   motor recalcula etapa y progreso al instante.
 - **Selector de clima** en la ficha (Real · Sol · Lluvia · Tormenta · Nieve ·
   Noche) y **slider de crecimiento** para ver la planta crecer en vivo.
+- **Panel *Tiempo* en la ficha del cultivo**: saltos de **+1 / +7 / +30 días**,
+  botón **Hoy** para deshacer la simulación y un **reloj automático x1/x7/x30**
+  que suma días por segundo. La planta crece en vivo (3D, agua, parcela y fecha
+  de cosecha) y el reloj **se apaga solo** al llegar a la madurez.
 
 Se apaga con `flutter run --dart-define=DEMO=false`.
 
 ### Lo que todavía no hace
 
 - No hay backend ni sincronización entre dispositivos (todo es local).
-- No hay notificaciones de riego/helada ni historial de fotos por cultivo.
+- No hay historial de fotos por cultivo (la salud se puede re-medir, pero sólo
+  se guarda el último valor).
 - El clima es el del dispositivo (IP), no el de la parcela elegida.
 
 ## Planta en 3D (procedural) y clima
@@ -389,6 +399,75 @@ devolvieron Pl@ntNet y Trefle (porte, familia, luz y humedad que pide la ficha).
 
 Si la consulta del clima falla (sin internet, servicio caído), la planta se
 dibuja con **luz neutra**: el clima es un adorno y nunca rompe la ficha.
+
+### Clima simulado y balance de agua (`clima_simulado.dart`)
+
+Cambiar el escenario en la ficha **mueve el agua de verdad**:
+
+| Escenario | Aporte al suelo | ET0 | Efecto |
+| --- | --- | --- | --- |
+| Sol | 0 mm | ~5,5 mm/día | El suelo se seca |
+| Lluvia / tormenta | 20 / 35 mm | 0,8 / 0,6 mm/día | El suelo se carga |
+| Nieve | 12 mm (agua equivalente) | 0,3 mm/día | **Frío real (mín ≤ 0 °C) → alerta de helada** |
+| Niebla | 2 mm (rocío) | 1,2 mm/día | Cambio pequeño |
+
+- El escenario reemplaza los **últimos 3 días** del histórico: con un solo día el
+  cambio era imperceptible sobre un tanque de 60 mm.
+- El balance hídrico cuenta **desde el día de siembra hasta hoy, ambos
+  incluidos**, así un cultivo sembrado hoy ya evapora hoy (antes el agua se
+  quedaba clavada en el 60 % inicial y parecía que el panel no hacía nada).
+- Al elegir *Nieve* el termómetro baja a 0 °C y el día simulado fuerza mínima
+  bajo cero: la alerta de helada aparece de verdad.
+
+### Formas por tipo de cultivo (`perfil_cultivo.dart`)
+
+El perfil no es solo "más alto o más bajo": cambia **la forma** del modelo.
+
+| Perfil | Qué lo hace distinto en el 3D |
+| --- | --- |
+| `cereal` | Tallo fino y alto, hojas largas y colgantes (maíz, trigo, arroz). |
+| `hojaVerde` | Bajo y ancho, hojas grandes en roseta (lechuga, albahaca). |
+| `tuberculo` | **Fruto bajo tierra**: tubérculos asomando a ras de suelo (papa, yuca, zanahoria), no frutos colgando. |
+| `solanacea` | Arbusto con flores y frutos en la planta (tomate, ají, lulo). |
+| `arbusto` | Ramas laterales y copa baja (café, cacao, mora). |
+| `arbol` | Tronco grueso y copa alta (mango, aguacate, pino). |
+| `citrico` | Copa **más abierta** (ramas largas y horizontales) con frutos (naranja, limón). |
+| `cana` | Matas de **4 tallos** altos y **sin maceta**: crece en el campo, no en matero. |
+| `palmera` | Falso tronco alto, **sin maceta**, hojas enormes sólo en la corona (plátano, banano, coco). |
+| `cactacea` | **Sin hojas**: cuerpo carnoso grueso con espinas en espiral (cactus, aloe, agave). |
+| `trepadora` | Tallos finos que se apoyan en un tutor (monstera, vid, maracuyá). |
+| `generico` | Respaldo para especies sin pistas. |
+
+El perfil se deduce del nombre común, la familia o el porte que devuelve la API
+(`PerfilCultivo.para`), y queda **guardado en la spec** para que una planta ya
+escaneada se siga viendo igual aunque la tabla cambie.
+
+### Notificaciones locales (`notificaciones_service.dart`)
+
+Avisos del sistema para las alertas críticas (helada, calor ≥ 40 °C, sequía
+severa, lluvia ≥ 100 mm en 3 días, viento ≥ 60 km/h), con
+[`flutter_local_notifications`](https://pub.dev/packages/flutter_local_notifications).
+
+- **Campana en Mi jardín**: pide el permiso del sistema (Android 13+/iOS/web) y
+  enciende o apaga los avisos; el estado queda en `shared_preferences`.
+- **Campana en la ficha del cultivo**: manda ya el aviso de lo que está pasando
+  ahora mismo (o dice "sin alertas críticas").
+- **Al abrir el jardín** se revisa el clima de hoy: si hay algo crítico, llega
+  la notificación.
+- **Recordatorios programados de riego**: cada cultivo con el suelo seco deja
+  un aviso programado para las **7:00** (`zonedSchedule` en modo *inexacto*, que
+  no exige el permiso de alarmas exactas) y se cancela en cuanto se riega. En
+  la ficha también está el botón **“Recordarme regar”** para ponerlo o
+  quitarlo a mano.
+- **Cooldown lógico**: `firmaDe` + `tocaAvisar` evitan repetir el mismo aviso
+  antes de **12 h** (pero si cambia el peligro, avisa igual). Todo probado sin
+  plugin en `test/notificaciones_service_test.dart`.
+- Si el plugin no está disponible (tests, escritorio), **no rompe nada**: la
+  app funciona igual sin avisos.
+
+> Android necesita `POST_NOTIFICATIONS` (ya en el manifest) y *core library
+> desugaring* (ya en `android/app/build.gradle.kts`); el icono de la barra de
+> estado es `res/drawable/ic_notificacion.xml`.
 
 ### ⚠️ Flutter GPU: obligatorio en Android/iOS
 
