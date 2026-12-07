@@ -1,0 +1,106 @@
+import 'package:cultiva_plus/data/services/alertas.dart';
+import 'package:cultiva_plus/data/services/notificaciones_service.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// Los avisos locales se apoyan en dos helpers puros: la firma del grupo de
+/// alertas (para no repetir el mismo aviso) y la decisión de avisar o no.
+/// Se prueban sin plugin ni sistema operativo.
+void main() {
+  test('firmaDe usa sólo las críticas, ordenadas y sin repetir', () {
+    const alertas = [
+      Alerta(tipo: TipoAlerta.sequia, titulo: 'Falta agua', detalle: 'x'),
+      Alerta(
+        tipo: TipoAlerta.viento,
+        titulo: 'Viento fuerte',
+        detalle: 'x',
+        critica: true,
+      ),
+      Alerta(
+        tipo: TipoAlerta.helada,
+        titulo: 'Riesgo de helada',
+        detalle: 'x',
+        critica: true,
+      ),
+    ];
+
+    expect(NotificacionesService.firmaDe(alertas), 'helada+viento');
+    expect(NotificacionesService.firmaDe(alertas.take(1).toList()), '');
+    expect(NotificacionesService.firmaDe(const []), '');
+  });
+
+  test('tocaAvisar respeta el cooldown y los cambios de firma', () {
+    final ahora = DateTime(2026, 6, 12, 10);
+    String sello(String firma, Duration hace) =>
+        '$firma|${ahora.subtract(hace).millisecondsSinceEpoch}';
+
+    // Nunca se avisó: avisa.
+    expect(
+      NotificacionesService.tocaAvisar(
+        firma: 'helada',
+        ultimo: null,
+        ahora: ahora,
+      ),
+      isTrue,
+    );
+
+    // Misma alerta hace 1 h: no molesta de nuevo.
+    expect(
+      NotificacionesService.tocaAvisar(
+        firma: 'helada',
+        ultimo: sello('helada', const Duration(hours: 1)),
+        ahora: ahora,
+      ),
+      isFalse,
+    );
+
+    // Cambió el peligro (ahora también sequía): avisa aunque sea pronto.
+    expect(
+      NotificacionesService.tocaAvisar(
+        firma: 'helada+sequia',
+        ultimo: sello('helada', const Duration(hours: 1)),
+        ahora: ahora,
+      ),
+      isTrue,
+    );
+
+    // Pasaron 13 h: vuelve a avisar del mismo tema.
+    expect(
+      NotificacionesService.tocaAvisar(
+        firma: 'helada',
+        ultimo: sello('helada', const Duration(hours: 13)),
+        ahora: ahora,
+      ),
+      isTrue,
+    );
+
+    // Registro corrupto: se prefiere avisar.
+    expect(
+      NotificacionesService.tocaAvisar(
+        firma: 'helada',
+        ultimo: 'basura',
+        ahora: ahora,
+      ),
+      isTrue,
+    );
+  });
+
+  test('sin permiso no avisa ni toca el sistema', () async {
+    final avisos = NotificacionesService(reloj: () => DateTime(2026, 6, 12));
+
+    // No se inicializó (en tests no hay plugin): debe responder sin lanzar.
+    final enviado = await avisos.avisarAlertas(
+      nombre: 'Maíz',
+      alertas: const [
+        Alerta(
+          tipo: TipoAlerta.helada,
+          titulo: 'Riesgo de helada',
+          detalle: '-2 °C',
+          critica: true,
+        ),
+      ],
+    );
+
+    expect(enviado, isFalse);
+    expect(avisos.permitidas, isFalse);
+  });
+}

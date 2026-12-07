@@ -355,7 +355,8 @@ Se apaga con `flutter run --dart-define=DEMO=false`.
 ### Lo que todavía no hace
 
 - No hay backend ni sincronización entre dispositivos (todo es local).
-- No hay notificaciones de riego/helada ni historial de fotos por cultivo.
+- No hay historial de fotos por cultivo (la salud se puede re-medir, pero sólo
+  se guarda el último valor).
 - El clima es el del dispositivo (IP), no el de la parcela elegida.
 
 ## Planta en 3D (procedural) y clima
@@ -389,6 +390,51 @@ devolvieron Pl@ntNet y Trefle (porte, familia, luz y humedad que pide la ficha).
 
 Si la consulta del clima falla (sin internet, servicio caído), la planta se
 dibuja con **luz neutra**: el clima es un adorno y nunca rompe la ficha.
+
+### Formas por tipo de cultivo (`perfil_cultivo.dart`)
+
+El perfil no es solo "más alto o más bajo": cambia **la forma** del modelo.
+
+| Perfil | Qué lo hace distinto en el 3D |
+| --- | --- |
+| `cereal` | Tallo fino y alto, hojas largas y colgantes (maíz, trigo, arroz). |
+| `hojaVerde` | Bajo y ancho, hojas grandes en roseta (lechuga, albahaca). |
+| `tuberculo` | **Fruto bajo tierra**: tubérculos asomando a ras de suelo (papa, yuca, zanahoria), no frutos colgando. |
+| `solanacea` | Arbusto con flores y frutos en la planta (tomate, ají, lulo). |
+| `arbusto` | Ramas laterales y copa baja (café, cacao, mora). |
+| `arbol` | Tronco grueso y copa alta (mango, aguacate, pino). |
+| `citrico` | Copa **más abierta** (ramas largas y horizontales) con frutos (naranja, limón). |
+| `cana` | Matas de **4 tallos** altos y **sin maceta**: crece en el campo, no en matero. |
+| `palmera` | Falso tronco alto, **sin maceta**, hojas enormes sólo en la corona (plátano, banano, coco). |
+| `cactacea` | **Sin hojas**: cuerpo carnoso grueso con espinas en espiral (cactus, aloe, agave). |
+| `trepadora` | Tallos finos que se apoyan en un tutor (monstera, vid, maracuyá). |
+| `generico` | Respaldo para especies sin pistas. |
+
+El perfil se deduce del nombre común, la familia o el porte que devuelve la API
+(`PerfilCultivo.para`), y queda **guardado en la spec** para que una planta ya
+escaneada se siga viendo igual aunque la tabla cambie.
+
+### Notificaciones locales (`notificaciones_service.dart`)
+
+Avisos del sistema para las alertas críticas (helada, calor ≥ 40 °C, sequía
+severa, lluvia ≥ 100 mm en 3 días, viento ≥ 60 km/h), con
+[`flutter_local_notifications`](https://pub.dev/packages/flutter_local_notifications).
+
+- **Campana en Mi jardín**: pide el permiso del sistema (Android 13+/iOS/web) y
+  enciende o apaga los avisos; el estado queda en `shared_preferences`.
+- **Campana en la ficha del cultivo**: manda ya el aviso de lo que está pasando
+  ahora mismo (o dice "sin alertas críticas").
+- **Al abrir el jardín** se revisa el clima de hoy: si hay algo crítico, llega
+  la notificación.
+- **Cooldown lógico**: `firmaDe` + `tocaAvisar` evitan repetir el mismo aviso
+  antes de **12 h** (pero si cambia el peligro, avisa igual). Todo probado sin
+  plugin en `test/notificaciones_service_test.dart`.
+- Si el plugin no está disponible (tests, escritorio), **no rompe nada**: la
+  app funciona igual sin avisos.
+
+> Android necesita `POST_NOTIFICATIONS` (ya en el manifest) y *core library
+> desugaring* (ya en `android/app/build.gradle.kts`); el icono de la barra de
+> estado es `res/drawable/ic_notificacion.xml`.
 
 ### ⚠️ Flutter GPU: obligatorio en Android/iOS
 

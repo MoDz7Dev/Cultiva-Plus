@@ -11,6 +11,7 @@ import 'package:cultiva_plus/data/services/balance_hidrico.dart';
 import 'package:cultiva_plus/data/services/cultivo_repositorio.dart';
 import 'package:cultiva_plus/data/services/manejo_cultivo.dart';
 import 'package:cultiva_plus/data/services/motor_crecimiento.dart';
+import 'package:cultiva_plus/data/services/notificaciones_service.dart';
 import 'package:cultiva_plus/data/services/simulacion_campo.dart';
 import 'package:cultiva_plus/presentation/garden/widgets/grafico_salud.dart';
 import 'package:cultiva_plus/presentation/garden/widgets/parcela_view.dart';
@@ -167,6 +168,44 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
     _avisar('${_cultivo.nombreComun} regada.');
   }
 
+  /// Alertas agronómicas del cultivo tal como se ven ahora mismo.
+  List<Alerta> get _alertasActuales => Alertas.evaluar(
+    hidrico: _hidrico,
+    clima: _climaEfectivo,
+    dias: _diasSimulados,
+  );
+
+  /// Activa los avisos del sistema y manda una notificación con las alertas
+  /// críticas del cultivo (o explica por qué no hay nada que avisar).
+  Future<void> _avisarAlertas() async {
+    final avisos = NotificacionesService.instancia;
+    final alertas = _alertasActuales;
+
+    if (!avisos.permitidas) {
+      final ok = await avisos.activar();
+      if (!mounted) return;
+      if (!ok) {
+        _avisar('No se pudieron activar los avisos. Revisá los permisos.');
+        return;
+      }
+    }
+
+    final enviado = await avisos.avisarAlertas(
+      nombre: _cultivo.nombreComun,
+      alertas: alertas,
+      id: 200,
+    );
+    if (!mounted) return;
+
+    if (enviado) {
+      _avisar('Te avisamos por notificación.');
+    } else if (alertas.every((alerta) => !alerta.critica)) {
+      _avisar('Sin alertas críticas: el cultivo está al día.');
+    } else {
+      _avisar('Ya te avisamos de esto hace poco.');
+    }
+  }
+
   /// Vuelve a medir la salud sobre la foto guardada y la suma al historial.
   Future<void> _medirSalud() async {
     final foto = _cultivo.fotoPath;
@@ -263,6 +302,14 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
           ),
         ),
         actions: [
+          IconButton(
+            tooltip: 'Avisarme de alertas críticas',
+            onPressed: _avisarAlertas,
+            icon: const Icon(
+              Icons.notifications_none_outlined,
+              color: kPrimaryColor,
+            ),
+          ),
           IconButton(
             tooltip: 'Regar',
             onPressed: _regar,

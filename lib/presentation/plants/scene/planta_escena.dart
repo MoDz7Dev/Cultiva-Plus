@@ -64,63 +64,64 @@ List<Widget> nodosDePlanta(
         ],
       ),
 
-    // ── La maceta NO se mueve: el viento sólo mueve la planta ──────────
-    SceneNode(
-      name: 'maceta',
-      children: [
-        SceneNode(
-          position: vm.Vector3(0, kBaseMaceta / 2, 0),
-          children: [
-            SceneMesh(
-              geometry: CylinderGeometry(
-                bottomRadius: 0.30,
-                topRadius: 0.38,
-                height: kBaseMaceta,
-                radialSegments: 24,
+    // ── Maceta: sólo si el cultivo va en maceta (caña y palma no) ─────
+    if (!perfil.sinMaceta)
+      SceneNode(
+        name: 'maceta',
+        children: [
+          SceneNode(
+            position: vm.Vector3(0, kBaseMaceta / 2, 0),
+            children: [
+              SceneMesh(
+                geometry: CylinderGeometry(
+                  bottomRadius: 0.30,
+                  topRadius: 0.38,
+                  height: kBaseMaceta,
+                  radialSegments: 24,
+                ),
+                material: materialMaceta,
               ),
-              material: materialMaceta,
-            ),
-          ],
-        ),
-        // Labio de la maceta: un cilindro ancho y bajo que le da el canto.
-        // (Antes era un toro, pero se veía como el asa de una canasta.)
-        SceneNode(
-          position: vm.Vector3(0, kBaseMaceta - 0.012, 0),
-          children: [
-            SceneMesh(
-              geometry: CylinderGeometry(
-                bottomRadius: 0.402,
-                topRadius: 0.402,
-                height: 0.05,
-                radialSegments: 28,
+            ],
+          ),
+          // Labio de la maceta: un cilindro ancho y bajo que le da el canto.
+          // (Antes era un toro, pero se veía como el asa de una canasta.)
+          SceneNode(
+            position: vm.Vector3(0, kBaseMaceta - 0.012, 0),
+            children: [
+              SceneMesh(
+                geometry: CylinderGeometry(
+                  bottomRadius: 0.402,
+                  topRadius: 0.402,
+                  height: 0.05,
+                  radialSegments: 28,
+                ),
+                material: materialMaceta,
               ),
-              material: materialMaceta,
-            ),
-          ],
-        ),
-        // Tierra: un disco con un poco de grosor (así la luz lo sombrea bien).
-        SceneNode(
-          position: vm.Vector3(0, kBaseMaceta - 0.015, 0),
-          children: [
-            SceneMesh(
-              geometry: CylinderGeometry(
-                bottomRadius: 0.345,
-                topRadius: 0.345,
-                height: 0.03,
-                radialSegments: 24,
+            ],
+          ),
+          // Tierra: un disco con un poco de grosor (así la luz lo sombrea bien).
+          SceneNode(
+            position: vm.Vector3(0, kBaseMaceta - 0.015, 0),
+            children: [
+              SceneMesh(
+                geometry: CylinderGeometry(
+                  bottomRadius: 0.345,
+                  topRadius: 0.345,
+                  height: 0.03,
+                  radialSegments: 24,
+                ),
+                material: materialTierra,
               ),
-              material: materialTierra,
-            ),
-          ],
-        ),
-        ..._piedritas(radio: 0.28, cantidad: 3),
-      ],
-    ),
+            ],
+          ),
+          ..._piedritas(radio: 0.28, cantidad: 3),
+        ],
+      ),
 
     // ── La planta: crece al aparecer y se mece con el viento ───────────
     SceneNode(
       name: 'planta',
-      position: vm.Vector3(0, kBaseMaceta, 0),
+      position: vm.Vector3(0, perfil.sinMaceta ? 0.0 : kBaseMaceta, 0),
       components: [
         ComponenteCrecimiento(escalaFinal: 1.0),
         ComponenteBalanceo(
@@ -129,31 +130,22 @@ List<Widget> nodosDePlanta(
         ),
       ],
       children: [
-        // Tallo
-        SceneNode(
-          position: vm.Vector3(0, alto / 2, 0),
-          children: [
-            SceneMesh(
-              geometry: CylinderGeometry(
-                bottomRadius: 0.05 * perfil.grosorTallo,
-                topRadius: 0.024 * perfil.grosorTallo,
-                height: alto,
-                radialSegments: 14,
-              ),
-              material: materialTallo,
-            ),
-          ],
-        ),
-        // Ramas: sólo arbustos y árboles (les da volumen y "copa").
+        // Tallos: la caña crece en matas (varios tallos por planta).
+        ..._tallos(spec: spec, alto: alto, material: materialTallo),
+        // Ramas: arbustos, árboles y cítricos (les da volumen y "copa").
         ..._ramas(perfil: perfil, alto: alto, material: materialTallo),
-        ..._hojas(
-          spec: spec,
-          alto: alto,
-          geometria: geoHoja,
-          material: materialHoja,
-          viento: clima?.fuerzaViento ?? 0.15,
-          estres: estres,
-        ),
+        if (perfil.sinHojas)
+          // Cactus: no tiene hojas, se dibuja el cuerpo con espinas.
+          ..._espinas(alto: alto, grosor: perfil.grosorTallo)
+        else
+          ..._hojas(
+            spec: spec,
+            alto: alto,
+            geometria: geoHoja,
+            material: materialHoja,
+            viento: clima?.fuerzaViento ?? 0.15,
+            estres: estres,
+          ),
         // Ciclo de vida: la flor aparece en floración y se convierte en fruto
         // en la fructificación. Fuera de esas fases no se dibujan.
         if (spec.tieneFlores)
@@ -163,13 +155,16 @@ List<Widget> nodosDePlanta(
             geometria: geoFlor,
             material: materialFlor,
           ),
-        if (spec.tieneFrutos)
+        // Frutos: aéreos en la punta... o bajo tierra si es tubérculo.
+        if (spec.tieneFrutos && !perfil.frutoSubterraneo)
           ..._frutos(
             spec: spec,
             alto: alto,
             geometria: geoFruto,
             material: materialFruto,
           ),
+        if (spec.tieneFrutos && perfil.frutoSubterraneo)
+          ..._tuberculos(spec: spec, material: materialFruto),
       ],
     ),
 
@@ -178,7 +173,7 @@ List<Widget> nodosDePlanta(
   ];
 }
 
-/// Ramas laterales para arbustos y árboles (dan volumen y "copa").
+/// Ramas laterales para arbustos, árboles y cítricos (dan "copa").
 List<Widget> _ramas({
   required PerfilCultivo perfil,
   required double alto,
@@ -186,13 +181,17 @@ List<Widget> _ramas({
 }) {
   final cantidad = switch (perfil) {
     PerfilCultivo.arbol => 4,
+    PerfilCultivo.citrico => 4,
     PerfilCultivo.arbusto => 3,
     _ => 0,
   };
   if (cantidad == 0) return const [];
 
-  final esArbol = perfil == PerfilCultivo.arbol;
-  final largo = alto * (esArbol ? 0.60 : 0.42);
+  final esArbol =
+      perfil == PerfilCultivo.arbol || perfil == PerfilCultivo.citrico;
+  final esCitrico = perfil == PerfilCultivo.citrico;
+  // Los cítricos abren la copa: ramas más largas y más horizontales.
+  final largo = alto * (esArbol ? 0.60 : 0.42) * perfil.copa;
   final desde = alto * (esArbol ? 0.50 : 0.55);
 
   return [
@@ -201,6 +200,7 @@ List<Widget> _ramas({
         angulo: i * 2 * math.pi / cantidad + 0.5,
         altura: desde + i * alto * 0.07,
         largo: largo * (1 - i * 0.12),
+        apertura: esCitrico ? 1.20 : 0.95,
         material: material,
       ),
   ];
@@ -211,12 +211,13 @@ Widget _rama({
   required double altura,
   required double largo,
   required Material material,
+  double apertura = 0.95,
 }) {
   return SceneNode(
     position: vm.Vector3(0, altura, 0),
     rotation:
         vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), -angulo) *
-        vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), 0.95),
+        vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), apertura),
     children: [
       SceneNode(
         position: vm.Vector3(0, largo / 2, 0),
@@ -256,7 +257,93 @@ List<Widget> _piedritas({required double radio, int cantidad = 4}) {
   ];
 }
 
-/// Hojas repartidas en espiral alrededor del tallo (ángulo áureo).
+/// Tallos de la planta: uno solo... o varios en mata (caña de azúcar).
+List<Widget> _tallos({
+  required Planta3DSpec spec,
+  required double alto,
+  required Material material,
+}) {
+  final perfil = spec.perfil;
+  final cantidad = perfil.tallos.clamp(1, 6);
+  final grosor = perfil.grosorTallo;
+  // La caña crece en matas: los tallos salen separados en círculo.
+  final separacion = cantidad == 1 ? 0.0 : 0.15;
+
+  return [
+    for (var i = 0; i < cantidad; i++)
+      SceneNode(
+        position: vm.Vector3(
+          math.cos(i * 2 * math.pi / cantidad) * separacion,
+          alto / 2,
+          math.sin(i * 2 * math.pi / cantidad) * separacion,
+        ),
+        children: [
+          SceneMesh(
+            geometry: CylinderGeometry(
+              bottomRadius: 0.05 * grosor,
+              topRadius: 0.024 * grosor,
+              height: alto,
+              radialSegments: 14,
+            ),
+            material: material,
+          ),
+        ],
+      ),
+  ];
+}
+
+/// Espinas del cactus: puntitos claros en espiral sobre el cuerpo carnoso.
+List<Widget> _espinas({required double alto, required double grosor}) {
+  final material = _pbr(const Color(0xFFF2F0DC), rough: 0.9);
+  final geometria = SphereGeometry(radius: 0.014, segments: 6, rings: 4);
+  const total = 28;
+  final espinas = <Widget>[];
+
+  for (var i = 0; i < total; i++) {
+    final avance = (i + 0.5) / total;
+    final angulo = i * 2.399963229728653;
+    // El tallo del cactus se afina hacia arriba: la espina sigue ese contorno.
+    final radioTallo = (0.05 + (0.024 - 0.05) * avance) * grosor;
+
+    espinas.add(
+      SceneNode(
+        position: vm.Vector3(
+          math.cos(angulo) * radioTallo,
+          0.08 + avance * (alto * 0.86),
+          math.sin(angulo) * radioTallo,
+        ),
+        children: [SceneMesh(geometry: geometria, material: material)],
+      ),
+    );
+  }
+  return espinas;
+}
+
+/// Tubérculos asomando en la tierra (papa, yuca, zanahoria): el fruto va
+/// bajo el suelo, no colgando de la planta.
+List<Widget> _tuberculos({
+  required Planta3DSpec spec,
+  required Material material,
+}) {
+  final geometria = SphereGeometry(radius: 0.11, segments: 12, rings: 8);
+  final azar = math.Random(23);
+  final total = (spec.numeroFlores + 1).clamp(2, 5);
+
+  return [
+    for (var i = 0; i < total; i++)
+      SceneNode(
+        position: vm.Vector3(
+          (azar.nextDouble() - 0.5) * 0.55,
+          0.03,
+          (azar.nextDouble() - 0.5) * 0.55,
+        ),
+        // Achatados y anchos, como papas enterradas.
+        scale: vm.Vector3(1.3, 0.75, 1.0),
+        children: [SceneMesh(geometry: geometria, material: material)],
+      ),
+  ];
+}
+
 List<Widget> _hojas({
   required Planta3DSpec spec,
   required double alto,
@@ -272,7 +359,11 @@ List<Widget> _hojas({
   for (var i = 0; i < total; i++) {
     final avance = total == 1 ? 0.5 : i / (total - 1);
     final angulo = i * 2.399963229728653; // 137.5°: el reparto de las plantas
-    final altura = 0.10 + avance * (alto * 0.90);
+    // La palmera concentra todas las hojas en la corona (arriba).
+    final esCorona = perfil == PerfilCultivo.palmera;
+    final altura = esCorona
+        ? alto * (0.80 + avance * 0.18)
+        : 0.10 + avance * (alto * 0.90);
     final radio = (0.16 + 0.06 * math.sin(i * 1.7)) * perfil.dispersion;
 
     hojas.add(
