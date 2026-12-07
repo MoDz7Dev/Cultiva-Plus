@@ -1,4 +1,5 @@
 import 'package:cultiva_plus/data/models/cultivo.dart';
+import 'package:cultiva_plus/data/models/evento_cultivo.dart';
 import 'package:cultiva_plus/data/models/plant_identification.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -102,5 +103,48 @@ void main() {
     final copia = Cultivo.fromJson(regado.toJson());
     expect(copia.riegos, 1);
     expect(copia.ultimoRiego, ahora);
+  });
+
+  test('el riego deja un evento en el historial', () {
+    final cultivo = Cultivo.desde(
+      mejor: const CandidatoPlanta(
+        nombreComun: 'Papa',
+        nombreCientifico: 'Solanum tuberosum',
+      ),
+      fechaSiembra: ahora,
+      id: 'ev1',
+    ).conRiego(ahora);
+
+    expect(cultivo.eventos, hasLength(1));
+    expect(cultivo.eventos.single.tipo, TipoEvento.riego);
+    expect(cultivo.eventos.single.etiqueta, 'Riego');
+  });
+
+  test('las mediciones de salud forman la serie del gráfico', () {
+    final cultivo = Cultivo.desde(
+      mejor: const CandidatoPlanta(
+        nombreComun: 'Maíz',
+        nombreCientifico: 'Zea mays',
+      ),
+      fechaSiembra: ahora,
+      id: 'serie',
+    );
+
+    final conMediciones = cultivo
+        .conEvento(
+          EventoCultivo(tipo: TipoEvento.medicion, fecha: ahora, valor: 72),
+        )
+        .conEvento(
+          EventoCultivo(
+            tipo: TipoEvento.medicion,
+            fecha: ahora.add(const Duration(days: 2)),
+            valor: 64,
+          ),
+        );
+
+    expect(conMediciones.serieSalud, hasLength(2));
+    expect(conMediciones.serieSalud.first.$2, 72);
+    expect(conMediciones.serieSalud.last.$2, 64);
+    expect(conMediciones.eventos.first.etiqueta, 'Salud 72/100');
   });
 }

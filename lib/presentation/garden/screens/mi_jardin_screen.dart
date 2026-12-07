@@ -6,6 +6,7 @@ import 'package:cultiva_plus/data/services/clima_service.dart';
 import 'package:cultiva_plus/data/services/cultivo_repositorio.dart';
 import 'package:cultiva_plus/data/services/demo_seed.dart';
 import 'package:cultiva_plus/data/services/motor_crecimiento.dart';
+import 'package:cultiva_plus/presentation/garden/screens/cultivo_detalle_screen.dart';
 import 'package:cultiva_plus/presentation/garden/widgets/cultivo_card.dart';
 import 'package:cultiva_plus/presentation/scan/screens/scan_screen.dart';
 import 'package:flutter/material.dart';
@@ -86,6 +87,22 @@ class _MiJardinScreenState extends State<MiJardinScreen> {
       _cultivos = _cultivos.where((c) => c.id != cultivo.id).toList();
     });
     _avisar('${cultivo.nombreComun} se quitó del jardín.');
+  }
+
+  /// Abre el detalle del cultivo (estado, parcela, historial y gráfico).
+  Future<void> _abrirDetalle(Cultivo cultivo, ProgresoCultivo progreso) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CultivoDetalleScreen(
+          cultivo: cultivo,
+          progreso: progreso,
+          dias: _dias,
+          repositorio: _repo,
+        ),
+      ),
+    );
+    await _cargar();
   }
 
   /// Registra un riego: guarda la fecha y sube el contador.
@@ -186,15 +203,21 @@ class _MiJardinScreenState extends State<MiJardinScreen> {
         separatorBuilder: (_, _) => const SizedBox(height: 10),
         itemBuilder: (context, i) {
           final cultivo = _cultivos[i];
+          final progreso = MotorCrecimiento.calcular(
+            cultivo: cultivo,
+            dias: _dias,
+          );
+
           return CultivoCard(
             cultivo: cultivo,
-            progreso: MotorCrecimiento.calcular(cultivo: cultivo, dias: _dias),
+            progreso: progreso,
             // En listas largas apagamos el 3D: cada escena cuesta GPU.
             con3D: i < 4,
             onEliminar: () => _eliminar(cultivo),
             // En modo demo se puede adelantar el tiempo para verlo crecer.
             onSimular: kModoDemo ? () => _simular(cultivo, 30) : null,
             onRegar: () => _regar(cultivo),
+            onTocar: () => _abrirDetalle(cultivo, progreso),
           );
         },
       ),

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:cultiva_plus/data/models/clima.dart';
+import 'package:cultiva_plus/data/services/simulacion_campo.dart';
 import 'package:cultiva_plus/presentation/plants/models/planta_3d_spec.dart';
 import 'package:flutter/material.dart' hide Material;
 import 'package:flutter_scene/scene.dart';
@@ -300,6 +301,121 @@ List<Widget> _particulasDelClima(Clima? clima) {
         children: [SceneMesh(geometry: geometria, material: material)],
       ),
   ];
+}
+
+/// ─── Parcela de campo: varias plantas en hileras ──────────────────────
+///
+/// Reutiliza las mismas hojas/flores/frutos del modelo individual, pero sin
+/// maceta, sobre un suelo grande y con variación por planta.
+List<Widget> nodosDeParcela(
+  Planta3DSpec spec, {
+  Clima? clima,
+  List<PlantaEnParcela> plantas = const [],
+}) {
+  final viento = clima?.fuerzaViento ?? 0.15;
+  final tormenta = clima?.condicion == CondicionClima.tormenta;
+
+  final geoHoja = SphereGeometry(radius: 0.17, segments: 12, rings: 6);
+  final geoFlor = SphereGeometry(radius: 0.055, segments: 8, rings: 5);
+  final geoFruto = SphereGeometry(radius: 0.075, segments: 10, rings: 6);
+
+  return [
+    SceneNode(
+      name: 'parcela',
+      children: [
+        SceneMesh(
+          geometry: DiscGeometry(radius: 4.6, segments: 56),
+          material: _pbr(const Color(0xFFA9B99F), rough: 1.0),
+        ),
+      ],
+    ),
+    for (final planta in plantas)
+      _plantaDeParcela(
+        spec,
+        planta,
+        viento: viento,
+        tormenta: tormenta,
+        geoHoja: geoHoja,
+        geoFlor: geoFlor,
+        geoFruto: geoFruto,
+      ),
+  ];
+}
+
+Widget _plantaDeParcela(
+  Planta3DSpec spec,
+  PlantaEnParcela planta, {
+  required double viento,
+  required bool tormenta,
+  required Geometry geoHoja,
+  required Geometry geoFlor,
+  required Geometry geoFruto,
+}) {
+  final propia = spec.conEtapa(planta.etapa);
+  final alto = propia.altura;
+  final perfil = propia.perfil;
+  final estres = ((1 - planta.salud).clamp(0.0, 1.0)) * 0.7;
+
+  final colorHoja =
+      Color.lerp(
+        propia.colorHojaEnFase,
+        const Color(0xFFBDB76B),
+        0.35 * estres,
+      ) ??
+      propia.colorHojaEnFase;
+
+  final materialTallo = _pbr(propia.colorTallo, rough: 0.85);
+  final materialHoja = _pbr(colorHoja, rough: 0.70);
+  final materialFlor = UnlitMaterial()
+    ..baseColorFactor = _rgba(propia.colorFlor);
+  final materialFruto = _pbr(propia.colorFrutoEnFase, rough: 0.45);
+
+  return SceneNode(
+    name: 'planta_${planta.fila}_${planta.columna}',
+    position: vm.Vector3(planta.x, 0, planta.z),
+    components: [
+      ComponenteCrecimiento(escalaFinal: 1.0),
+      ComponenteBalanceo(fuerzaViento: viento, hayTormenta: tormenta),
+    ],
+    children: [
+      SceneNode(
+        position: vm.Vector3(0, alto / 2, 0),
+        children: [
+          SceneMesh(
+            geometry: CylinderGeometry(
+              bottomRadius: 0.05 * perfil.grosorTallo,
+              topRadius: 0.024 * perfil.grosorTallo,
+              height: alto,
+              radialSegments: 10,
+            ),
+            material: materialTallo,
+          ),
+        ],
+      ),
+      ..._hojas(
+        spec: propia,
+        alto: alto,
+        geometria: geoHoja,
+        material: materialHoja,
+        viento: viento,
+        estres: estres,
+      ),
+      if (propia.tieneFlores)
+        ..._flores(
+          spec: propia,
+          alto: alto,
+          geometria: geoFlor,
+          material: materialFlor,
+        ),
+      if (propia.tieneFrutos)
+        ..._frutos(
+          spec: propia,
+          alto: alto,
+          geometria: geoFruto,
+          material: materialFruto,
+        ),
+    ],
+  );
 }
 
 /// Gotas del riego: pocas, rápidas y cayendo sobre la maceta.

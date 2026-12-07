@@ -1,3 +1,4 @@
+import 'package:cultiva_plus/data/models/evento_cultivo.dart';
 import 'package:cultiva_plus/data/models/plant_identification.dart';
 import 'package:cultiva_plus/data/services/analisis_foto.dart';
 import 'package:cultiva_plus/presentation/plants/models/planta_3d_spec.dart';
@@ -23,6 +24,7 @@ class Cultivo {
     this.vegetacion,
     this.ultimoRiego,
     this.riegos = 0,
+    this.eventos = const [],
   });
 
   /// Identificador local (microsegundos de cuando se guardó).
@@ -52,6 +54,9 @@ class Cultivo {
 
   /// Cuántas veces se regó desde que se registró.
   final int riegos;
+
+  /// Historial de eventos (riegos, mediciones de salud y notas).
+  final List<EventoCultivo> eventos;
 
   /// Días desde el último riego (`null` si nunca se regó).
   int? diasSinRiego([DateTime? hoy]) {
@@ -83,23 +88,68 @@ class Cultivo {
     vegetacion: vegetacion,
     ultimoRiego: ultimoRiego,
     riegos: riegos,
+    eventos: eventos,
   );
 
-  /// Copia registrando un riego (sube el contador y la fecha).
-  Cultivo conRiego(DateTime cuando) => Cultivo(
-    id: id,
-    nombreComun: nombreComun,
-    nombreCientifico: nombreCientifico,
-    familia: familia,
-    fotoPath: fotoPath,
-    fechaSiembra: fechaSiembra,
-    spec: spec,
-    luz: luz,
-    humedad: humedad,
-    vegetacion: vegetacion,
-    ultimoRiego: cuando,
-    riegos: riegos + 1,
-  );
+  /// Copia registrando un riego (contador, fecha e historial).
+  Cultivo conRiego(DateTime cuando) {
+    final evento = EventoCultivo(
+      tipo: TipoEvento.riego,
+      fecha: cuando,
+      valor: 18,
+    );
+
+    return Cultivo(
+      id: id,
+      nombreComun: nombreComun,
+      nombreCientifico: nombreCientifico,
+      familia: familia,
+      fotoPath: fotoPath,
+      fechaSiembra: fechaSiembra,
+      spec: spec,
+      luz: luz,
+      humedad: humedad,
+      vegetacion: vegetacion,
+      ultimoRiego: cuando,
+      riegos: riegos + 1,
+      eventos: _conEvento(evento),
+    );
+  }
+
+  /// Copia con un evento nuevo (y opcionalmente una medición de salud).
+  Cultivo conEvento(
+    EventoCultivo evento, {
+    ResultadoVegetacion? vegetacionNueva,
+  }) {
+    return Cultivo(
+      id: id,
+      nombreComun: nombreComun,
+      nombreCientifico: nombreCientifico,
+      familia: familia,
+      fotoPath: fotoPath,
+      fechaSiembra: fechaSiembra,
+      spec: spec,
+      luz: luz,
+      humedad: humedad,
+      vegetacion: vegetacionNueva ?? vegetacion,
+      ultimoRiego: ultimoRiego,
+      riegos: riegos,
+      eventos: _conEvento(evento),
+    );
+  }
+
+  /// Agrega el evento al historial (guarda los últimos 60).
+  List<EventoCultivo> _conEvento(EventoCultivo evento) {
+    final lista = [...eventos, evento];
+    if (lista.length > 60) lista.removeRange(0, lista.length - 60);
+    return lista;
+  }
+
+  /// Serie de salud para el gráfico (fecha + valor), del historial.
+  List<(DateTime, double)> get serieSalud => [
+    for (final evento in eventos)
+      if (evento.tipo == TipoEvento.medicion) (evento.fecha, evento.valor),
+  ];
 
   /// Crea un cultivo a partir de lo que devolvió la identificación.
   factory Cultivo.desde({
@@ -140,6 +190,7 @@ class Cultivo {
     'vegetacion': vegetacion?.toJson(),
     'ultimoRiego': ultimoRiego?.toIso8601String(),
     'riegos': riegos,
+    'eventos': eventos.map((e) => e.toJson()).toList(),
   };
 
   factory Cultivo.fromJson(Map<String, dynamic> json) {
@@ -163,6 +214,10 @@ class Cultivo {
           : null,
       ultimoRiego: DateTime.tryParse((json['ultimoRiego'] as String?) ?? ''),
       riegos: (json['riegos'] as num?)?.toInt() ?? 0,
+      eventos: ((json['eventos'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((e) => EventoCultivo.fromJson(e.cast<String, dynamic>()))
+          .toList(),
     );
   }
 
