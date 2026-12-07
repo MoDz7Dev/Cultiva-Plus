@@ -22,6 +22,7 @@ List<Widget> nodosDePlanta(
   Clima? clima,
   bool regando = false,
   double estres = 0,
+  bool conSuelo = true,
 }) {
   final materialMaceta = _pbr(const Color(0xFFB5623C), rough: 0.92);
   final materialTierra = _pbr(const Color(0xFF4A3728), rough: 1.0);
@@ -51,15 +52,17 @@ List<Widget> nodosDePlanta(
 
   return [
     // ── Suelo: disco amplio que recibe la sombra (sensación de campo) ──
-    SceneNode(
-      name: 'suelo',
-      children: [
-        SceneMesh(
-          geometry: DiscGeometry(radius: 1.7, segments: 48),
-          material: _pbr(const Color(0xFFBCCBB8), rough: 1.0),
-        ),
-      ],
-    ),
+    // En miniaturas se omite: la mancha de la sombra se ve rara en 88 px.
+    if (conSuelo)
+      SceneNode(
+        name: 'suelo',
+        children: [
+          SceneMesh(
+            geometry: DiscGeometry(radius: 1.7, segments: 48),
+            material: _pbr(const Color(0xFFBCCBB8), rough: 1.0),
+          ),
+        ],
+      ),
 
     // ── La maceta NO se mueve: el viento sólo mueve la planta ──────────
     SceneNode(
@@ -79,17 +82,17 @@ List<Widget> nodosDePlanta(
             ),
           ],
         ),
-        // Borde de la maceta: un toro que le da volumen al canto.
+        // Labio de la maceta: un cilindro ancho y bajo que le da el canto.
+        // (Antes era un toro, pero se veía como el asa de una canasta.)
         SceneNode(
-          position: vm.Vector3(0, kBaseMaceta, 0),
-          rotation: vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.pi / 2),
+          position: vm.Vector3(0, kBaseMaceta - 0.012, 0),
           children: [
             SceneMesh(
-              geometry: TorusGeometry(
-                radius: 0.375,
-                tubeRadius: 0.028,
-                radialSegments: 16,
-                tubularSegments: 36,
+              geometry: CylinderGeometry(
+                bottomRadius: 0.402,
+                topRadius: 0.402,
+                height: 0.05,
+                radialSegments: 28,
               ),
               material: materialMaceta,
             ),
@@ -119,7 +122,7 @@ List<Widget> nodosDePlanta(
       name: 'planta',
       position: vm.Vector3(0, kBaseMaceta, 0),
       components: [
-        ComponenteCrecimiento(escalaFinal: spec.etapaCrecimiento),
+        ComponenteCrecimiento(escalaFinal: 1.0),
         ComponenteBalanceo(
           fuerzaViento: clima?.fuerzaViento ?? 0.15,
           hayTormenta: clima?.condicion == CondicionClima.tormenta,
