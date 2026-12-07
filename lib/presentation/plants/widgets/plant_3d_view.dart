@@ -26,6 +26,7 @@ class Plant3DView extends StatefulWidget {
     this.habilitado,
     this.fallback,
     this.regando = false,
+    this.estres = 0,
   });
 
   /// Parámetros del modelo (porte, altura, hojas, colores...).
@@ -46,6 +47,9 @@ class Plant3DView extends StatefulWidget {
 
   /// Mientras es `true`, caen gotas de agua sobre la maceta (regado).
   final bool regando;
+
+  /// Estrés hídrico 0..1: apaga el verde y hace caer las hojas.
+  final double estres;
 
   @override
   State<Plant3DView> createState() => _Plant3DViewState();
@@ -213,6 +217,8 @@ class _Plant3DViewState extends State<Plant3DView> {
                   widget.spec,
                   clima: widget.clima,
                   regando: widget.regando,
+                  // Mientras se riega, las hojas "reviven" en la escena.
+                  estres: widget.regando ? 0 : widget.estres,
                 ),
               ),
             ),

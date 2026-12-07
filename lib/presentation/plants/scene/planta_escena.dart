@@ -19,12 +19,20 @@ List<Widget> nodosDePlanta(
   Planta3DSpec spec, {
   Clima? clima,
   bool regando = false,
+  double estres = 0,
 }) {
   final materialMaceta = _pbr(const Color(0xFFB5623C), rough: 0.92);
   final materialTierra = _pbr(const Color(0xFF4A3728), rough: 1.0);
   final materialTallo = _pbr(spec.colorTallo, rough: 0.85);
-  // El color de la hoja cambia con la fase: claro al brotar, amarillo al senescer.
-  final materialHoja = _pbr(spec.colorHojaEnFase, rough: 0.70);
+  // El color de la hoja cambia con la fase y se apaga con el estrés hídrico.
+  final colorHoja =
+      Color.lerp(
+        spec.colorHojaEnFase,
+        const Color(0xFFBDB76B),
+        0.35 * estres.clamp(0.0, 1.0),
+      ) ??
+      spec.colorHojaEnFase;
+  final materialHoja = _pbr(colorHoja, rough: 0.70);
   final materialFlor = UnlitMaterial()..baseColorFactor = _rgba(spec.colorFlor);
   final materialFruto = _pbr(spec.colorFrutoEnFase, rough: 0.45);
 
@@ -120,6 +128,7 @@ List<Widget> nodosDePlanta(
           geometria: geoHoja,
           material: materialHoja,
           viento: clima?.fuerzaViento ?? 0.15,
+          estres: estres,
         ),
         // Ciclo de vida: la flor aparece en floración y se convierte en fruto
         // en la fructificación. Fuera de esas fases no se dibujan.
@@ -152,6 +161,7 @@ List<Widget> _hojas({
   required Geometry geometria,
   required Material material,
   required double viento,
+  required double estres,
 }) {
   final hojas = <Widget>[];
   final perfil = spec.perfil;
@@ -183,10 +193,11 @@ List<Widget> _hojas({
         ],
         children: [
           // ...e inclinación (Z) según el perfil (cereal colgante vs hoja verde).
+          // Con estrés hídrico las hojas se caen hacia abajo.
           SceneNode(
             rotation: vm.Quaternion.axisAngle(
               vm.Vector3(0, 0, 1),
-              perfil.anguloHoja,
+              perfil.anguloHoja + 0.7 * estres.clamp(0.0, 1.0),
             ),
             // Esfera "aplastada" = hoja, con ancho/largo del perfil.
             scale: vm.Vector3(perfil.anchoHoja, 0.22, perfil.largoHoja),

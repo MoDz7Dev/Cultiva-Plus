@@ -54,7 +54,11 @@ class CultivoCard extends StatelessWidget {
                 width: 104,
                 height: 104,
                 child: con3D
-                    ? Plant3DView(spec: spec, alto: 104)
+                    ? Plant3DView(
+                        spec: spec,
+                        alto: 104,
+                        estres: progreso.estresHidrico,
+                      )
                     : const ColoredBox(
                         color: kHeroSurfaceColor,
                         child: Center(
@@ -185,10 +189,18 @@ class CultivoCard extends StatelessWidget {
               const SizedBox(width: 4),
               Expanded(
                 child: Text(
-                  _textoRiego(),
+                  '${_textoRiego()} · Agua ${progreso.porcentajeAgua}%',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 10.5, color: kSoftTextColor),
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    color: progreso.necesitaRiego
+                        ? kErrorColor
+                        : kSoftTextColor,
+                    fontWeight: progreso.necesitaRiego
+                        ? FontWeight.w700
+                        : FontWeight.normal,
+                  ),
                 ),
               ),
               if (onRegar != null)
@@ -201,24 +213,30 @@ class CultivoCard extends StatelessWidget {
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: kSoftGreenSurface,
+                      color: progreso.necesitaRiego
+                          ? kErrorColor
+                          : kSoftGreenSurface,
                       borderRadius: BorderRadius.circular(20),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
                           Icons.water_drop_rounded,
                           size: 12,
-                          color: kPrimaryColor,
+                          color: progreso.necesitaRiego
+                              ? Colors.white
+                              : kPrimaryColor,
                         ),
-                        SizedBox(width: 4),
+                        const SizedBox(width: 4),
                         Text(
-                          'Regar',
+                          progreso.necesitaRiego ? 'Regar ya' : 'Regar',
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
-                            color: kPrimaryColor,
+                            color: progreso.necesitaRiego
+                                ? Colors.white
+                                : kPrimaryColor,
                           ),
                         ),
                       ],

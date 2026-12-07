@@ -152,7 +152,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Sin riego registrado'), findsOneWidget);
+    expect(find.textContaining('Sin riego registrado'), findsOneWidget);
 
     await tester.tap(find.text('Regar'));
     await tester.pumpAndSettle();

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:cultiva_plus/data/models/clima_diario.dart';
 import 'package:cultiva_plus/data/models/cultivo.dart';
+import 'package:cultiva_plus/data/services/balance_hidrico.dart';
 import 'package:cultiva_plus/presentation/plants/models/planta_3d_spec.dart';
 
 /// Etapas fenológicas que muestra el jardín.
@@ -26,6 +27,8 @@ class ProgresoCultivo {
     required this.progreso,
     required this.etapa,
     required this.estimado,
+    this.aguaSuelo = 1,
+    this.estresHidrico = 0,
   });
 
   /// Días desde la siembra.
@@ -44,6 +47,17 @@ class ProgresoCultivo {
 
   /// `true` si faltaban días de clima y hubo que estimarlos.
   final bool estimado;
+
+  /// Fracción de agua disponible en el suelo (0..1).
+  final double aguaSuelo;
+
+  /// Estrés hídrico (0..1): frena el crecimiento y se nota en las hojas.
+  final double estresHidrico;
+
+  int get porcentajeAgua => (aguaSuelo * 100).round();
+
+  /// ¿El cultivo necesita que lo rieguen?
+  bool get necesitaRiego => estresHidrico >= 0.35;
 
   int get porcentaje => (progreso * 100).round();
 
@@ -124,7 +138,16 @@ class MotorCrecimiento {
       }
     }
 
-    final progreso = (acumulado / ciclo).clamp(0.0, 1.0);
+    final hidrico = BalanceHidrico.calcular(
+      cultivo: cultivo,
+      dias: dias,
+      hoy: ahora,
+    );
+
+    // El estrés hídrico frena el avance: con sequía total crece hasta 45 % más
+    // lento, y por eso el riego cambia el resultado de la simulación.
+    final factorHidrico = 1 - 0.45 * hidrico.estres;
+    final progreso = ((acumulado / ciclo) * factorHidrico).clamp(0.0, 1.0);
 
     return ProgresoCultivo(
       dias: transcurridos,
@@ -133,6 +156,8 @@ class MotorCrecimiento {
       progreso: progreso,
       etapa: _etapaDe(progreso),
       estimado: faltantes > 0,
+      aguaSuelo: hidrico.aguaSuelo,
+      estresHidrico: hidrico.estres,
     );
   }
 

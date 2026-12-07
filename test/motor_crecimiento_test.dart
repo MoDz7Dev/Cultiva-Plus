@@ -22,13 +22,16 @@ void main() {
   /// Días de clima "perfectos": 30 de máxima y 10 de mínima => 20 °C de media.
   ///
   /// Cubre exactamente desde `hoy - cantidad + 1` hasta `hoy`, que es el rango
-  /// que recorre el motor (día 1 de siembra .. hoy).
+  /// que recorre el motor (día 1 de siembra .. hoy). Lleva lluvia suficiente
+  /// para que el balance hídrico no meta estrés y el GDD quede exacto.
   List<ClimaDiario> diasConMedia(double media, int cantidad) => [
     for (var i = 1; i <= cantidad; i++)
       ClimaDiario(
         fecha: hoy.subtract(Duration(days: cantidad - i)),
         temperaturaMaxC: media + 10,
         temperaturaMinC: media - 10,
+        lluviaMm: 8,
+        et0Mm: 3,
       ),
   ];
 

@@ -131,7 +131,9 @@ class ClimaService {
         queryParameters: <String, String>{
           'latitude': lat.toStringAsFixed(4),
           'longitude': lon.toStringAsFixed(4),
-          'daily': 'temperature_2m_max,temperature_2m_min,precipitation_sum',
+          'daily':
+              'temperature_2m_max,temperature_2m_min,precipitation_sum,'
+              'et0_fao_evapotranspiration',
           'past_days': dias.clamp(1, 92).toString(),
           'forecast_days': '1',
           'timezone': 'auto',
@@ -151,6 +153,7 @@ class ClimaService {
       final maximas = (diario['temperature_2m_max'] as List?) ?? const [];
       final minimas = (diario['temperature_2m_min'] as List?) ?? const [];
       final lluvias = (diario['precipitation_sum'] as List?) ?? const [];
+      final et0s = (diario['et0_fao_evapotranspiration'] as List?) ?? const [];
 
       num? valor(List lista, int i) =>
           i < lista.length ? (lista[i] as num?) : null;
@@ -168,6 +171,7 @@ class ClimaService {
             temperaturaMaxC: tMax,
             temperaturaMinC: tMin,
             lluviaMm: valor(lluvias, i)?.toDouble() ?? 0,
+            et0Mm: valor(et0s, i)?.toDouble() ?? 0,
           ),
         );
       }

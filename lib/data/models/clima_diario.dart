@@ -7,6 +7,7 @@ class ClimaDiario {
     required this.temperaturaMaxC,
     required this.temperaturaMinC,
     this.lluviaMm = 0,
+    this.et0Mm = 0,
   });
 
   final DateTime fecha;
@@ -15,6 +16,11 @@ class ClimaDiario {
 
   /// Lluvia acumulada del día, en milímetros.
   final double lluviaMm;
+
+  /// Evapotranspiración de referencia (ET0) del día, en milímetros.
+  ///
+  /// Es el agua que la planta y el suelo pierden por calor y viento.
+  final double et0Mm;
 
   /// Temperatura media del día (la que usa el cálculo de grados día).
   double get mediaC => (temperaturaMaxC + temperaturaMinC) / 2;
