@@ -47,8 +47,15 @@ class _MiJardinScreenState extends State<MiJardinScreen> {
   @override
   void initState() {
     super.initState();
-    _prepararAvisos();
-    _cargar();
+    _inicio();
+  }
+
+  /// Primero el estado de los avisos y después los datos: así el chequeo del
+  /// clima en [_cargar] ya sabe si puede notificar (y no se pierde el aviso
+  /// de la primera carga).
+  Future<void> _inicio() async {
+    await _prepararAvisos();
+    await _cargar();
   }
 
   /// Lee (o prepara) el plugin de notificaciones y refleja el estado real.
