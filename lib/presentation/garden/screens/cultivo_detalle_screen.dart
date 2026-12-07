@@ -48,6 +48,12 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
 
   bool _midiendo = false;
 
+  /// Parámetros de la parcela (se pueden ajustar en vivo).
+  int _filas = 3;
+  int _columnas = 3;
+  double _distanciaM = 0.45;
+  double _surcoM = 0.75;
+
   void _recalcular() {
     _progreso = MotorCrecimiento.calcular(cultivo: _cultivo, dias: widget.dias);
   }
@@ -120,6 +126,10 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
     final campo = SimulacionCampo.calcular(
       cultivo: _cultivo,
       progreso: _progreso,
+      filas: _filas,
+      columnas: _columnas,
+      distanciaM: _distanciaM,
+      surcoM: _surcoM,
     );
     final alertas = Alertas.evaluar(
       hidrico: _hidrico,
@@ -175,6 +185,8 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
           const SizedBox(height: 14),
           _estado(),
           const SizedBox(height: 18),
+          _parametros(),
+          const SizedBox(height: 10),
           _parcela(campo),
           const SizedBox(height: 18),
           _salud(),
@@ -365,6 +377,139 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
             minHeight: 7,
             backgroundColor: kSurfaceColor,
             valueColor: AlwaysStoppedAnimation(color),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Parámetros ajustables de la parcela: hileras, plantas y distancias.
+  Widget _parametros() {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.tune_rounded, size: 15, color: kPrimaryColor),
+              SizedBox(width: 6),
+              Text(
+                'Parámetros de la parcela',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: kTextColor,
+                ),
+              ),
+            ],
+          ),
+          _filaChips(
+            'Plantas por hilera',
+            _columnas,
+            (v) => setState(() => _columnas = v),
+          ),
+          _filaChips('Hileras', _filas, (v) => setState(() => _filas = v)),
+          _sliderParametro(
+            'Entre plantas',
+            _distanciaM,
+            0.20,
+            1.20,
+            '${(_distanciaM * 100).round()} cm',
+            (v) => setState(() => _distanciaM = v),
+          ),
+          _sliderParametro(
+            'Entre surcos',
+            _surcoM,
+            0.40,
+            1.60,
+            '${(_surcoM * 100).round()} cm',
+            (v) => setState(() => _surcoM = v),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _filaChips(String titulo, int valor, ValueChanged<int> onChanged) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 4,
+        runSpacing: 4,
+        children: [
+          SizedBox(
+            width: 126,
+            child: Text(
+              titulo,
+              style: const TextStyle(fontSize: 11, color: kSoftTextColor),
+            ),
+          ),
+          for (final numero in const [2, 3, 4, 5])
+            InkWell(
+              onTap: () => onChanged(numero),
+              borderRadius: BorderRadius.circular(20),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                decoration: BoxDecoration(
+                  color: valor == numero ? kPrimaryColor : kSurfaceColor,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  '$numero',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    color: valor == numero ? Colors.white : kSoftTextColor,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sliderParametro(
+    String titulo,
+    double valor,
+    double min,
+    double max,
+    String etiqueta,
+    ValueChanged<double> onChanged,
+  ) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            titulo,
+            style: const TextStyle(fontSize: 11, color: kSoftTextColor),
+          ),
+        ),
+        SizedBox(
+          width: 104,
+          child: Slider(
+            value: valor.clamp(min, max),
+            min: min,
+            max: max,
+            activeColor: kPrimaryColor,
+            onChanged: onChanged,
+          ),
+        ),
+        SizedBox(
+          width: 44,
+          child: Text(
+            etiqueta,
+            textAlign: TextAlign.end,
+            style: const TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              color: kPrimaryColor,
+            ),
           ),
         ),
       ],

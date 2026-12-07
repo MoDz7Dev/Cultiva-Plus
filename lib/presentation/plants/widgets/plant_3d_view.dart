@@ -27,6 +27,7 @@ class Plant3DView extends StatefulWidget {
     this.fallback,
     this.regando = false,
     this.estres = 0,
+    this.mostrarControles = true,
   });
 
   /// Parámetros del modelo (porte, altura, hojas, colores...).
@@ -50,6 +51,9 @@ class Plant3DView extends StatefulWidget {
 
   /// Estrés hídrico 0..1: apaga el verde y hace caer las hojas.
   final double estres;
+
+  /// Muestra los botones de zoom (se apagan en miniaturas).
+  final bool mostrarControles;
 
   @override
   State<Plant3DView> createState() => _Plant3DViewState();
@@ -223,33 +227,38 @@ class _Plant3DViewState extends State<Plant3DView> {
               ),
             ),
           ),
-          Positioned(
-            right: 6,
-            bottom: 6,
-            child: Column(
-              children: [
-                _botonZoom(
-                  Icons.add_rounded,
-                  () => _zoom.value = (_zoom.value * 1.25).clamp(
-                    _zoomMin,
-                    _zoomMax,
+          // Los controles de zoom sólo tienen sentido en el visor grande.
+          if (widget.mostrarControles && widget.alto >= 160)
+            Positioned(
+              right: 6,
+              bottom: 6,
+              child: Column(
+                children: [
+                  _botonZoom(
+                    Icons.add_rounded,
+                    () => _zoom.value = (_zoom.value * 1.25).clamp(
+                      _zoomMin,
+                      _zoomMax,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 6),
-                _botonZoom(
-                  Icons.remove_rounded,
-                  () => _zoom.value = (_zoom.value / 1.25).clamp(
-                    _zoomMin,
-                    _zoomMax,
+                  const SizedBox(height: 6),
+                  _botonZoom(
+                    Icons.remove_rounded,
+                    () => _zoom.value = (_zoom.value / 1.25).clamp(
+                      _zoomMin,
+                      _zoomMax,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
         ],
       ),
     );
   }
+
+  /// En miniaturas la cámara se aleja para que entre la planta completa.
+  double _ajustePorAlto() => widget.alto < 160 ? 1.75 : 1.0;
 
   /// Botón redondo de zoom sobre el visor.
   Widget _botonZoom(IconData icono, VoidCallback onTap) {
@@ -271,7 +280,7 @@ class _Plant3DViewState extends State<Plant3DView> {
     final t = transcurrido.inMicroseconds / 1e6;
     final alto = widget.spec.altura;
     final centro = vm.Vector3(0, kBaseMaceta + alto * 0.42, 0);
-    final radio = (1.70 + alto * 0.95) / _zoom.value;
+    final radio = (1.70 + alto * 0.95) * _ajustePorAlto() / _zoom.value;
 
     // Órbita automática muy lenta + el ángulo que eligió el usuario.
     final angulo = _azimut.value + t * 0.09;

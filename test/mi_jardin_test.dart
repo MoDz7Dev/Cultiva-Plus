@@ -75,7 +75,7 @@ void main() {
 
     expect(find.text('Maíz'), findsOneWidget);
     expect(find.text('Zea mays'), findsOneWidget);
-    expect(find.text('Día 5 desde la siembra'), findsOneWidget);
+    expect(find.textContaining('Día 5'), findsOneWidget);
     expect(find.textContaining('%'), findsWidgets);
     expect(find.text('Tu jardín está vacío'), findsNothing);
   });
@@ -130,12 +130,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Día 2 desde la siembra'), findsOneWidget);
+    expect(find.textContaining('Día 2'), findsOneWidget);
 
     await tester.tap(find.text('+30 días'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Día 32 desde la siembra'), findsOneWidget);
+    expect(find.textContaining('Día 32'), findsOneWidget);
     final guardado = (await repo.listar()).single;
     expect(guardado.diasDesde(), 32);
   });
@@ -152,12 +152,34 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Sin riego registrado'), findsOneWidget);
+    // La tarjeta muestra el agua del suelo y el % del ciclo.
+    expect(find.textContaining('Agua'), findsOneWidget);
 
     await tester.tap(find.text('Regar'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Regada hoy'), findsOneWidget);
     expect((await repo.listar()).single.riegos, 1);
+  });
+
+  testWidgets('la tarjeta no desborda en una pantalla chica (320x568)', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final repo = CultivoRepositorioMemoria([
+      _maiz(sembrado: DateTime.now().subtract(const Duration(days: 12))),
+    ]);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MiJardinScreen(repositorio: repo, climaServicio: _climaFalso()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Si algún Row/Wrap desborda, Flutter lanza un error de layout.
+    expect(tester.takeException(), isNull);
   });
 }

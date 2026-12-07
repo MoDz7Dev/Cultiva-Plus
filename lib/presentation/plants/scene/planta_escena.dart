@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:cultiva_plus/data/models/clima.dart';
 import 'package:cultiva_plus/data/services/simulacion_campo.dart';
+import 'package:cultiva_plus/presentation/plants/models/perfil_cultivo.dart';
 import 'package:cultiva_plus/presentation/plants/models/planta_3d_spec.dart';
 import 'package:flutter/material.dart' hide Material;
 import 'package:flutter_scene/scene.dart';
@@ -78,6 +79,22 @@ List<Widget> nodosDePlanta(
             ),
           ],
         ),
+        // Borde de la maceta: un toro que le da volumen al canto.
+        SceneNode(
+          position: vm.Vector3(0, kBaseMaceta, 0),
+          rotation: vm.Quaternion.axisAngle(vm.Vector3(1, 0, 0), math.pi / 2),
+          children: [
+            SceneMesh(
+              geometry: TorusGeometry(
+                radius: 0.375,
+                tubeRadius: 0.028,
+                radialSegments: 16,
+                tubularSegments: 36,
+              ),
+              material: materialMaceta,
+            ),
+          ],
+        ),
         // Tierra: un disco con un poco de grosor (así la luz lo sombrea bien).
         SceneNode(
           position: vm.Vector3(0, kBaseMaceta - 0.015, 0),
@@ -93,6 +110,7 @@ List<Widget> nodosDePlanta(
             ),
           ],
         ),
+        ..._piedritas(radio: 0.28, cantidad: 3),
       ],
     ),
 
@@ -123,6 +141,8 @@ List<Widget> nodosDePlanta(
             ),
           ],
         ),
+        // Ramas: sólo arbustos y árboles (les da volumen y "copa").
+        ..._ramas(perfil: perfil, alto: alto, material: materialTallo),
         ..._hojas(
           spec: spec,
           alto: alto,
@@ -152,6 +172,84 @@ List<Widget> nodosDePlanta(
 
     ..._particulasDelClima(clima),
     if (regando) ..._gotasDeRiego(),
+  ];
+}
+
+/// Ramas laterales para arbustos y árboles (dan volumen y "copa").
+List<Widget> _ramas({
+  required PerfilCultivo perfil,
+  required double alto,
+  required Material material,
+}) {
+  final cantidad = switch (perfil) {
+    PerfilCultivo.arbol => 4,
+    PerfilCultivo.arbusto => 3,
+    _ => 0,
+  };
+  if (cantidad == 0) return const [];
+
+  final esArbol = perfil == PerfilCultivo.arbol;
+  final largo = alto * (esArbol ? 0.60 : 0.42);
+  final desde = alto * (esArbol ? 0.50 : 0.55);
+
+  return [
+    for (var i = 0; i < cantidad; i++)
+      _rama(
+        angulo: i * 2 * math.pi / cantidad + 0.5,
+        altura: desde + i * alto * 0.07,
+        largo: largo * (1 - i * 0.12),
+        material: material,
+      ),
+  ];
+}
+
+Widget _rama({
+  required double angulo,
+  required double altura,
+  required double largo,
+  required Material material,
+}) {
+  return SceneNode(
+    position: vm.Vector3(0, altura, 0),
+    rotation:
+        vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), -angulo) *
+        vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), 0.95),
+    children: [
+      SceneNode(
+        position: vm.Vector3(0, largo / 2, 0),
+        children: [
+          SceneMesh(
+            geometry: CylinderGeometry(
+              bottomRadius: 0.017,
+              topRadius: 0.007,
+              height: largo,
+              radialSegments: 8,
+            ),
+            material: material,
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+/// Piedritas decorativas sobre la tierra o el suelo de la parcela.
+List<Widget> _piedritas({required double radio, int cantidad = 4}) {
+  final material = _pbr(const Color(0xFF9C9C90), rough: 0.95);
+  final geometria = SphereGeometry(radius: 0.06, segments: 8, rings: 6);
+  final azar = math.Random(11);
+
+  return [
+    for (var i = 0; i < cantidad; i++)
+      SceneNode(
+        position: vm.Vector3(
+          (azar.nextDouble() - 0.5) * radio * 2,
+          0.02,
+          (azar.nextDouble() - 0.5) * radio * 2,
+        ),
+        scale: vm.Vector3(1.3, 0.5, 1.0),
+        children: [SceneMesh(geometry: geometria, material: material)],
+      ),
   ];
 }
 
@@ -226,7 +324,25 @@ List<Widget> _flores({
           alto * 0.97 - j * 0.05,
           math.sin(j * 2.1) * 0.10,
         ),
-        children: [SceneMesh(geometry: geometria, material: material)],
+        children: [
+          // Centro de la flor.
+          SceneMesh(geometry: geometria, material: material),
+          // Pétalos: cinco esferas achatadas alrededor del centro.
+          for (var k = 0; k < 5; k++)
+            SceneNode(
+              position: vm.Vector3(
+                math.cos(k * 1.2566) * 0.045,
+                0,
+                math.sin(k * 1.2566) * 0.045,
+              ),
+              rotation: vm.Quaternion.axisAngle(
+                vm.Vector3(0, 1, 0),
+                -k * 1.2566,
+              ),
+              scale: vm.Vector3(1.8, 0.45, 0.9),
+              children: [SceneMesh(geometry: geometria, material: material)],
+            ),
+        ],
       ),
   ];
 }
@@ -339,6 +455,7 @@ List<Widget> nodosDeParcela(
         geoFlor: geoFlor,
         geoFruto: geoFruto,
       ),
+    ..._piedritas(radio: 3.6, cantidad: 7),
   ];
 }
 
