@@ -354,6 +354,10 @@ Pensado para exponer sin esperar días ni depender del clima/red:
   motor recalcula etapa y progreso al instante.
 - **Selector de clima** en la ficha (Real · Sol · Lluvia · Tormenta · Nieve ·
   Noche) y **slider de crecimiento** para ver la planta crecer en vivo.
+- **Panel *Tiempo* en la ficha del cultivo**: saltos de **+1 / +7 / +30 días**,
+  botón **Hoy** para deshacer la simulación y un **reloj automático x1/x7/x30**
+  que suma días por segundo. La planta crece en vivo (3D, agua, parcela y fecha
+  de cosecha) y el reloj **se apaga solo** al llegar a la madurez.
 
 Se apaga con `flutter run --dart-define=DEMO=false`.
 

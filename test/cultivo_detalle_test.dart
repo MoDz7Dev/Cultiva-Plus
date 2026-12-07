@@ -5,10 +5,16 @@ import 'package:cultiva_plus/data/services/motor_crecimiento.dart';
 import 'package:cultiva_plus/presentation/garden/screens/cultivo_detalle_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Detalle del cultivo: clima simulable, parámetros, comparación y sin
 /// desbordes en pantallas chicas.
 void main() {
+  setUp(() {
+    // El recordatorio de riego guarda preferencias: en tests se simulan.
+    SharedPreferences.setMockInitialValues({});
+  });
+
   final cultivo = Cultivo.desde(
     mejor: const CandidatoPlanta(
       nombreComun: 'Papa',
@@ -76,6 +82,53 @@ void main() {
     await tester.pumpWidget(app());
     await tester.pump();
 
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('el panel de tiempo adelanta días y corre el reloj', (
+    tester,
+  ) async {
+    await tester.pumpWidget(app());
+    await tester.pump();
+
+    expect(find.text('Tiempo'), findsOneWidget);
+
+    // Salto de +30 días: el día del ciclo sube y no rompe nada.
+    String primerDia() =>
+        tester.widgetList<Text>(find.textContaining('Día ')).first.data!;
+
+    final antes = primerDia();
+    await tester.tap(find.text('+30 d'));
+    await tester.pump();
+    final despues = primerDia();
+
+    expect(despues, isNot(antes));
+    expect(tester.takeException(), isNull);
+
+    // Reloj lento (x1): arranca y sigue corriendo tras un tick.
+    await tester.tap(find.text('x1'));
+    await tester.pump();
+    expect(find.textContaining('Corriendo a x1'), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 1000));
+    expect(find.textContaining('Corriendo a x1'), findsOneWidget);
+
+    // Tocar la misma velocidad lo detiene (pausa).
+    await tester.tap(find.text('x1'));
+    await tester.pump();
+    expect(find.textContaining('Corriendo'), findsNothing);
+
+    // Reloj rápido (x30): llega a la madurez y se apaga solo.
+    await tester.tap(find.text('x30'));
+    await tester.pump();
+
+    for (var i = 0; i < 8; i++) {
+      if (find.textContaining('Corriendo').evaluate().isEmpty) break;
+      await tester.pump(const Duration(milliseconds: 1000));
+    }
+
+    expect(find.textContaining('Corriendo'), findsNothing);
+    expect(find.textContaining('Ciclo completo'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 }

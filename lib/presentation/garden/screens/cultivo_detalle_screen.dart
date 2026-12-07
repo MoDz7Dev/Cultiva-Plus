@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:cultiva_plus/config/theme/app_colors.dart';
@@ -70,6 +71,14 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
   /// Fecha del recordatorio de riego programado (null si no hay).
   DateTime? _recordatorio;
 
+  /// Fecha de siembra original, para poder volver al "hoy real".
+  late final DateTime _siembraReal = widget.cultivo.fechaSiembra;
+
+  /// Reloj automático: 0 = detenido; 1/7/30 = días que suma por tick.
+  int _velocidad = 0;
+  Timer? _reloj;
+  bool _avanzando = false;
+
   /// Id estable de las notificaciones de este cultivo.
   int get _idRecordatorio =>
       NotificacionesService.idDe(_cultivo.id, base: 5000);
@@ -87,6 +96,13 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
     );
     if (!mounted) return;
     setState(() => _recordatorio = fecha);
+  }
+
+  @override
+  void dispose() {
+    // El reloj no puede quedar vivo si se sale de la ficha.
+    _reloj?.cancel();
+    super.dispose();
   }
 
   /// Clima que se usa para la escena y las alertas.
@@ -255,6 +271,77 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
     if (dias == 0) return 'hoy';
     if (dias == 1) return 'mañana';
     return 'el ${fecha.day}/${fecha.month}';
+  }
+
+  // ── Tiempo simulado (saltos de días + reloj) ─────────────────────────
+
+  /// Adelanta [dias] la fecha de siembra: el motor (GDD), el agua, la parcela
+  /// y el 3D se recalculan al instante.
+  Future<void> _adelantar(int dias) async {
+    if (dias <= 0) return;
+
+    setState(() {
+      _cultivo = _cultivo.conFecha(
+        _cultivo.fechaSiembra.subtract(Duration(days: dias)),
+      );
+      _recalcular();
+    });
+    await _guardar();
+  }
+
+  /// Deshace la simulación: vuelve a la fecha de siembra real.
+  Future<void> _volverAHoy() async {
+    _detenerReloj();
+    if (_cultivo.fechaSiembra == _siembraReal) return;
+
+    setState(() {
+      _cultivo = _cultivo.conFecha(_siembraReal);
+      _recalcular();
+    });
+    await _guardar();
+    if (!mounted) return;
+    _avisar('Volvimos a la fecha real: día ${_progreso.dias}.');
+  }
+
+  /// Enciende el reloj automático (x1/x7/x30 días por segundo) o lo apaga si
+  /// se toca la misma velocidad.
+  void _cambiarVelocidad(int velocidad) {
+    _reloj?.cancel();
+    _reloj = null;
+
+    if (_velocidad == velocidad) {
+      setState(() => _velocidad = 0);
+      return;
+    }
+
+    setState(() => _velocidad = velocidad);
+
+    _reloj = Timer.periodic(const Duration(milliseconds: 900), (_) async {
+      if (!mounted || _avanzando) return;
+
+      _avanzando = true;
+      try {
+        if (_progreso.progreso >= 1) {
+          _detenerReloj(aviso: true);
+          return;
+        }
+
+        await _adelantar(velocidad);
+        if (!mounted) return;
+        if (_progreso.progreso >= 1) _detenerReloj(aviso: true);
+      } finally {
+        _avanzando = false;
+      }
+    });
+  }
+
+  void _detenerReloj({bool aviso = false}) {
+    _reloj?.cancel();
+    _reloj = null;
+    if (!mounted) return;
+
+    setState(() => _velocidad = 0);
+    if (aviso) _avisar('Ciclo completo: el cultivo llegó a la madurez.');
   }
 
   /// Alertas agronómicas del cultivo tal como se ven ahora mismo.
@@ -430,6 +517,8 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
           ],
           const SizedBox(height: 14),
           _estado(),
+          const SizedBox(height: 14),
+          _tiempo(),
           const SizedBox(height: 18),
           _climaSimulado(),
           const SizedBox(height: 14),
@@ -630,6 +719,171 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontSize: 12),
+        ),
+      ),
+    );
+  }
+
+  /// Panel de tiempo: saltos de días y reloj automático.
+  ///
+  /// Mueve la fecha de siembra, así que el motor de GDD, el agua del suelo, la
+  /// parcela y el 3D se recalculan en vivo: el cultivo "crece" en segundos.
+  Widget _tiempo() {
+    final dia = _progreso.dias;
+    final restantes = _progreso.diasRestantes;
+
+    final String detalle;
+    if (_progreso.progreso >= 1) {
+      detalle = 'Ciclo completo · día $dia';
+    } else if (restantes == null) {
+      detalle = 'Día $dia · sembrado hoy';
+    } else {
+      detalle = 'Día $dia · faltan ~$restantes';
+    }
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.schedule_outlined,
+                size: 15,
+                color: kPrimaryColor,
+              ),
+              const SizedBox(width: 6),
+              const Text(
+                'Tiempo',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: kTextColor,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  detalle,
+                  textAlign: TextAlign.right,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 11, color: kSoftTextColor),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final dias in const [1, 7, 30])
+                _chipTiempo('+$dias d', () => _adelantar(dias)),
+              _chipTiempo('Hoy', _volverAHoy, icono: Icons.restore),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              const Text(
+                'Reloj',
+                style: TextStyle(fontSize: 10.5, color: kSoftTextColor),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final velocidad in const [1, 7, 30])
+                      _chipReloj(velocidad),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (_velocidad > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                'Corriendo a x$_velocidad días por segundo…',
+                style: const TextStyle(fontSize: 10, color: kPrimaryColor),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Botón tipo chip para los saltos de días.
+  Widget _chipTiempo(String etiqueta, VoidCallback alTocar, {IconData? icono}) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: alTocar,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: kSurfaceColor,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icono != null) ...[
+              Icon(icono, size: 12, color: kPrimaryColor),
+              const SizedBox(width: 4),
+            ],
+            Text(
+              etiqueta,
+              style: const TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                color: kTextColor,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Chip de velocidad del reloj: play al tocar, pausa si está activo.
+  Widget _chipReloj(int velocidad) {
+    final activo = _velocidad == velocidad;
+    final color = activo ? Colors.white : kSoftTextColor;
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: () => _cambiarVelocidad(velocidad),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+        decoration: BoxDecoration(
+          color: activo ? kPrimaryColor : kSurfaceColor,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              activo ? Icons.pause : Icons.play_arrow,
+              size: 12,
+              color: color,
+            ),
+            Text(
+              'x$velocidad',
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                color: color,
+              ),
+            ),
+          ],
         ),
       ),
     );
