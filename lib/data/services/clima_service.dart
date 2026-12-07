@@ -27,7 +27,7 @@ class ClimaService {
   /// Cuánto vale un clima ya consultado. Evita pedirlo en cada planta.
   final Duration duracionCache;
 
-  static const Duration _timeout = Duration(seconds: 6);
+  static const Duration _timeout = Duration(seconds: 4);
 
   /// Coordenadas de respaldo: si la geolocalización por IP falla igual
   /// mostramos un clima coherente (Bogotá) en vez de una escena sin datos.
