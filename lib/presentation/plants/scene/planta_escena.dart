@@ -23,8 +23,10 @@ List<Widget> nodosDePlanta(
   final materialMaceta = _pbr(const Color(0xFFB5623C), rough: 0.92);
   final materialTierra = _pbr(const Color(0xFF4A3728), rough: 1.0);
   final materialTallo = _pbr(spec.colorTallo, rough: 0.85);
-  final materialHoja = _pbr(spec.colorHoja, rough: 0.70);
+  // El color de la hoja cambia con la fase: claro al brotar, amarillo al senescer.
+  final materialHoja = _pbr(spec.colorHojaEnFase, rough: 0.70);
   final materialFlor = UnlitMaterial()..baseColorFactor = _rgba(spec.colorFlor);
+  final materialFruto = _pbr(spec.colorFrutoEnFase, rough: 0.45);
 
   final alto = spec.altura;
 
@@ -35,6 +37,7 @@ List<Widget> nodosDePlanta(
   // (misma identidad => un solo buffer en GPU).
   final geoHoja = SphereGeometry(radius: 0.17, segments: 14, rings: 8);
   final geoFlor = SphereGeometry(radius: 0.055, segments: 10, rings: 6);
+  final geoFruto = SphereGeometry(radius: 0.075, segments: 12, rings: 8);
 
   return [
     // ── Suelo: disco amplio que recibe la sombra (sensación de campo) ──
@@ -118,12 +121,22 @@ List<Widget> nodosDePlanta(
           material: materialHoja,
           viento: clima?.fuerzaViento ?? 0.15,
         ),
-        ..._flores(
-          spec: spec,
-          alto: alto,
-          geometria: geoFlor,
-          material: materialFlor,
-        ),
+        // Ciclo de vida: la flor aparece en floración y se convierte en fruto
+        // en la fructificación. Fuera de esas fases no se dibujan.
+        if (spec.tieneFlores)
+          ..._flores(
+            spec: spec,
+            alto: alto,
+            geometria: geoFlor,
+            material: materialFlor,
+          ),
+        if (spec.tieneFrutos)
+          ..._frutos(
+            spec: spec,
+            alto: alto,
+            geometria: geoFruto,
+            material: materialFruto,
+          ),
       ],
     ),
 
@@ -200,6 +213,26 @@ List<Widget> _flores({
           math.cos(j * 2.1) * 0.10,
           alto * 0.97 - j * 0.05,
           math.sin(j * 2.1) * 0.10,
+        ),
+        children: [SceneMesh(geometry: geometria, material: material)],
+      ),
+  ];
+}
+
+/// Frutos en la punta del tallo (fase de fructificación).
+List<Widget> _frutos({
+  required Planta3DSpec spec,
+  required double alto,
+  required Geometry geometria,
+  required Material material,
+}) {
+  return [
+    for (var j = 0; j < spec.numeroFlores; j++)
+      SceneNode(
+        position: vm.Vector3(
+          math.cos(j * 2.1) * 0.13,
+          alto * 0.96 - j * 0.07,
+          math.sin(j * 2.1) * 0.13,
         ),
         children: [SceneMesh(geometry: geometria, material: material)],
       ),

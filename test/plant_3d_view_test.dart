@@ -76,4 +76,21 @@ void main() {
     expect(find.text('Luz neutra (sin datos del clima)'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('el reloj x30 completa el ciclo hasta senescencia', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      app(SingleChildScrollView(child: Planta3DCard(spec: spec))),
+    );
+    await tester.pump();
+
+    // Arranca el reloj acelerado y deja correr la simulación.
+    await tester.tap(find.text('x30'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1500));
+
+    expect(find.text('Fase: Senescencia'), findsOneWidget);
+    expect(find.text('100%'), findsOneWidget);
+  });
 }

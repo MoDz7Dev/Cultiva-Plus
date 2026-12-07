@@ -56,6 +56,10 @@ class _Planta3DCardState extends State<Planta3DCard> {
   bool _regando = false;
   Timer? _timerRiego;
 
+  /// Velocidad del reloj de simulación (0 = pausado).
+  double _velocidadTiempo = 0;
+  Timer? _timerTiempo;
+
   @override
   void initState() {
     super.initState();
@@ -85,9 +89,44 @@ class _Planta3DCardState extends State<Planta3DCard> {
   @override
   void dispose() {
     _timerRiego?.cancel();
+    _timerTiempo?.cancel();
     // Sólo cerramos el cliente HTTP que creamos nosotros.
     _servicioPropio?.dispose();
     super.dispose();
+  }
+
+  /// Arranca (o cambia) el reloj de simulación.
+  ///
+  /// A `x1` el ciclo completo tarda ~21 s; `x7` ~3 s y `x30` menos de 1 s.
+  /// Se actualiza 5 veces por segundo (no en cada frame) porque cada cambio
+  /// de etapa reconstruye la geometría de la planta.
+  void _cambiarVelocidad(double velocidad) {
+    _timerTiempo?.cancel();
+    _timerTiempo = null;
+
+    setState(() {
+      _velocidadTiempo = velocidad;
+      _etapaDemo ??= widget.spec.etapaCrecimiento;
+    });
+
+    if (velocidad <= 0) return;
+
+    _timerTiempo = Timer.periodic(const Duration(milliseconds: 200), (_) {
+      final actual = _etapaDemo ?? widget.spec.etapaCrecimiento;
+      final nueva = actual + 0.008 * velocidad;
+
+      if (nueva >= 1.0) {
+        _timerTiempo?.cancel();
+        _timerTiempo = null;
+        setState(() {
+          _etapaDemo = 1.0;
+          _velocidadTiempo = 0;
+        });
+        return;
+      }
+
+      setState(() => _etapaDemo = nueva);
+    });
   }
 
   /// Enciende el riego por unos segundos: cae agua sobre la maceta.
@@ -150,7 +189,7 @@ class _Planta3DCardState extends State<Planta3DCard> {
               child: _selectorEscenario(),
             ),
             _sliderEtapa(spec),
-            _ajustesSimulacion(clima),
+            _ajustesSimulacion(clima, spec),
           ],
           const SizedBox(height: 6),
           Plant3DView(
@@ -238,7 +277,15 @@ class _Planta3DCardState extends State<Planta3DCard> {
               max: 1.0,
               activeColor: kPrimaryColor,
               label: '${(valor * 100).round()} %',
-              onChanged: (v) => setState(() => _etapaDemo = v),
+              onChanged: (v) {
+                // Si el usuario mueve el slider, se pausa el reloj.
+                _timerTiempo?.cancel();
+                _timerTiempo = null;
+                setState(() {
+                  _velocidadTiempo = 0;
+                  _etapaDemo = v;
+                });
+              },
             ),
           ),
           SizedBox(
@@ -258,8 +305,9 @@ class _Planta3DCardState extends State<Planta3DCard> {
     );
   }
 
-  /// Ajustes manuales de la simulación (solo demo): temperatura, viento y riego.
-  Widget _ajustesSimulacion(Clima? clima) {
+  /// Ajustes manuales de la simulación (solo demo): fase, reloj de tiempo,
+  /// temperatura, viento y riego.
+  Widget _ajustesSimulacion(Clima? clima, Planta3DSpec spec) {
     final temperatura = (_temperaturaDemo ?? clima?.temperaturaC ?? 22).clamp(
       -5.0,
       45.0,
@@ -270,6 +318,37 @@ class _Planta3DCardState extends State<Planta3DCard> {
       padding: const EdgeInsets.fromLTRB(16, 0, 12, 0),
       child: Column(
         children: [
+          // Fase del ciclo de vida + reloj de simulación.
+          Padding(
+            padding: const EdgeInsets.only(top: 2, bottom: 4),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.timelapse_rounded,
+                  size: 14,
+                  color: kPrimaryColor,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Fase: ${spec.etiquetaFase}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: kDarkGreenColor,
+                    ),
+                  ),
+                ),
+                for (final velocidad in const [0.0, 1.0, 7.0, 30.0])
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4),
+                    child: _chipTiempo(velocidad),
+                  ),
+              ],
+            ),
+          ),
           _filaSlider(
             icono: Icons.thermostat_rounded,
             etiqueta: '${temperatura.round()} °C',
@@ -493,5 +572,36 @@ class _Planta3DCardState extends State<Planta3DCard> {
       CondicionClima.nieve =>
         'Nieve: copos lentos, luz fría y la planta casi no se mueve.',
     };
+  }
+
+  /// Chip de velocidad del reloj: pausa / x1 / x7 / x30.
+  Widget _chipTiempo(double velocidad) {
+    final activo = _velocidadTiempo == velocidad;
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: () => _cambiarVelocidad(velocidad),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: activo ? kPrimaryColor : Colors.white,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: velocidad == 0
+            ? Icon(
+                Icons.pause_rounded,
+                size: 12,
+                color: activo ? Colors.white : kSoftTextColor,
+              )
+            : Text(
+                'x${velocidad.toInt()}',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  color: activo ? Colors.white : kSoftTextColor,
+                ),
+              ),
+      ),
+    );
   }
 }

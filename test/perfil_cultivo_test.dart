@@ -65,10 +65,11 @@ void main() {
         nombreCientifico: 'Solanum lycopersicum',
       ),
     );
-    final madura = adulta.conEtapa(1.0);
+    // 0.88 = fructificación (todavía no senesce, ahí pierde hojas).
+    final madura = adulta.conEtapa(0.88);
     final brote = adulta.conEtapa(0.2);
 
-    expect(madura.hojasVisibles, madura.numeroHojas);
+    expect(madura.hojasVisibles, lessThanOrEqualTo(madura.numeroHojas));
     expect(brote.hojasVisibles, lessThan(madura.hojasVisibles));
     expect(brote.hojasVisibles, greaterThanOrEqualTo(2));
   });

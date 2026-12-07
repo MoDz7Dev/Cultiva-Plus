@@ -16,6 +16,12 @@ enum PortePlanta {
   arborea,
 }
 
+/// Fase visible del ciclo de vida, derivada de la etapa (0..1).
+///
+/// Es lo que hace que la planta **cambie** y no sólo crezca: brota, crece,
+/// florece, fructifica y al final senesce (amarillea y pierde hojas).
+enum FaseVisible { brote, vegetativo, floracion, fructificacion, senescencia }
+
 /// ─── Especificación 3D de una planta ──────────────────────────────────
 ///
 /// Traduce lo que devolvió la API (Pl@ntNet + Trefle) a los parámetros con
@@ -165,12 +171,69 @@ class Planta3DSpec {
 
   /// Hojas que se dibujan según la etapa: al inicio pocas, al final todas.
   ///
-  /// Así el crecimiento se **ve**: un brote no puede tener 14 hojas.
+  /// Así el crecimiento se **ve**: un brote no puede tener 14 hojas. En la
+  /// senescencia (etapa > 0.92) la planta vuelve a perder hojas.
   int get hojasVisibles {
     if (numeroHojas <= 2) return numeroHojas;
-    final proporcion = 0.35 + 0.65 * etapaCrecimiento.clamp(0.0, 1.0);
+
+    final etapa = etapaCrecimiento.clamp(0.0, 1.0);
+    var proporcion = 0.35 + 0.65 * etapa;
+
+    if (etapa > 0.92) {
+      // Se le caen las hojas: hasta un 45 % menos en el final del ciclo.
+      proporcion *= 1 - ((etapa - 0.92) / 0.08) * 0.45;
+    }
+
     return (numeroHojas * proporcion).round().clamp(2, numeroHojas);
   }
+
+  /// Fase del ciclo de vida que corresponde a la etapa actual.
+  FaseVisible get fase {
+    final etapa = etapaCrecimiento.clamp(0.0, 1.0);
+    if (etapa < 0.25) return FaseVisible.brote;
+    if (etapa < 0.50) return FaseVisible.vegetativo;
+    if (etapa < 0.70) return FaseVisible.floracion;
+    if (etapa < 0.92) return FaseVisible.fructificacion;
+    return FaseVisible.senescencia;
+  }
+
+  /// Texto de la fase para la interfaz.
+  String get etiquetaFase => switch (fase) {
+    FaseVisible.brote => 'Brote',
+    FaseVisible.vegetativo => 'Crecimiento',
+    FaseVisible.floracion => 'Floración',
+    FaseVisible.fructificacion => 'Fructificación',
+    FaseVisible.senescencia => 'Senescencia',
+  };
+
+  /// ¿Muestra flores? Sólo en floración y si la especie tiene flores.
+  bool get tieneFlores => fase == FaseVisible.floracion && numeroFlores > 0;
+
+  /// ¿Muestra frutos? Sólo en fructificación (los frutos ocupan el lugar de
+  /// las flores).
+  bool get tieneFrutos =>
+      fase == FaseVisible.fructificacion && numeroFlores > 0;
+
+  /// Color de la hoja según la fase: claro al brotar, pleno en el crecimiento
+  /// y amarillento en la senescencia.
+  Color get colorHojaEnFase => switch (fase) {
+    FaseVisible.brote => Color.lerp(colorHoja, const Color(0xFF9CCC65), 0.35)!,
+    FaseVisible.vegetativo || FaseVisible.floracion => colorHoja,
+    FaseVisible.fructificacion => Color.lerp(
+      colorHoja,
+      const Color(0xFF6B8E23),
+      0.15,
+    )!,
+    FaseVisible.senescencia => Color.lerp(
+      colorHoja,
+      const Color(0xFFD9B44A),
+      0.75,
+    )!,
+  };
+
+  /// Color del fruto: el de la flor, más maduro.
+  Color get colorFrutoEnFase =>
+      Color.lerp(colorFlor, const Color(0xFFC62828), 0.35)!;
 
   /// Serializa la spec para poder guardarla junto al cultivo.
   ///
