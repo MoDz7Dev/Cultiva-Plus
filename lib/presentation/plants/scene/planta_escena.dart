@@ -37,6 +37,17 @@ List<Widget> nodosDePlanta(
   final geoFlor = SphereGeometry(radius: 0.055, segments: 10, rings: 6);
 
   return [
+    // ── Suelo: disco amplio que recibe la sombra (sensación de campo) ──
+    SceneNode(
+      name: 'suelo',
+      children: [
+        SceneMesh(
+          geometry: DiscGeometry(radius: 1.7, segments: 48),
+          material: _pbr(const Color(0xFFBCCBB8), rough: 1.0),
+        ),
+      ],
+    ),
+
     // ── La maceta NO se mueve: el viento sólo mueve la planta ──────────
     SceneNode(
       name: 'maceta',
@@ -105,6 +116,7 @@ List<Widget> nodosDePlanta(
           alto: alto,
           geometria: geoHoja,
           material: materialHoja,
+          viento: clima?.fuerzaViento ?? 0.15,
         ),
         ..._flores(
           spec: spec,
@@ -126,6 +138,7 @@ List<Widget> _hojas({
   required double alto,
   required Geometry geometria,
   required Material material,
+  required double viento,
 }) {
   final hojas = <Widget>[];
   final perfil = spec.perfil;
@@ -146,6 +159,15 @@ List<Widget> _hojas({
         ),
         // Giro (Y) para orientar la hoja hacia afuera...
         rotation: vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), -angulo),
+        // Viento por segmentos: cada hoja oscila con su fase y la amplitud
+        // crece con la altura, así la planta se flexiona y no se mueve rígida.
+        components: [
+          ComponenteBalanceoHoja(
+            amplitud: 0.04 + 0.10 * avance * (0.5 + viento),
+            fase: i * 0.9,
+            velocidad: 1.0 + viento * 2.2,
+          ),
+        ],
         children: [
           // ...e inclinación (Z) según el perfil (cereal colgante vs hoja verde).
           SceneNode(
@@ -320,6 +342,41 @@ class ComponenteBalanceo extends Component {
     final angulo = math.sin(_tiempo * velocidad) * amplitud;
 
     node.rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), angulo);
+  }
+}
+
+/// Balanceo propio de una hoja: oscila sobre su orientación base.
+///
+/// Es lo que da el "viento por segmentos": las hojas altas se mueven más y con
+/// desfase, así la planta se flexiona en vez de girar rígida como un bloque.
+class ComponenteBalanceoHoja extends Component {
+  ComponenteBalanceoHoja({
+    required this.amplitud,
+    required this.fase,
+    required this.velocidad,
+  });
+
+  final double amplitud;
+  final double fase;
+  final double velocidad;
+
+  vm.Quaternion? _base;
+  double _tiempo = 0;
+
+  @override
+  void onMount() {
+    // Guardamos la orientación original (giro + inclinación de la hoja).
+    _base = node.rotation;
+  }
+
+  @override
+  void update(double deltaSeconds) {
+    final base = _base;
+    if (base == null) return;
+
+    _tiempo += deltaSeconds;
+    final angulo = math.sin(_tiempo * velocidad + fase) * amplitud;
+    node.rotation = base * vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), angulo);
   }
 }
 
