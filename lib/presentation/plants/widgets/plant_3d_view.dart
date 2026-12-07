@@ -223,6 +223,8 @@ class _Plant3DViewState extends State<Plant3DView> {
                   regando: widget.regando,
                   // Mientras se riega, las hojas "reviven" en la escena.
                   estres: widget.regando ? 0 : widget.estres,
+                  // En la miniatura no dibujamos el suelo (la sombra se ve rara).
+                  conSuelo: widget.alto >= 160,
                 ),
               ),
             ),
@@ -257,8 +259,8 @@ class _Plant3DViewState extends State<Plant3DView> {
     );
   }
 
-  /// En miniaturas la cámara se aleja para que entre la planta completa.
-  double _ajustePorAlto() => widget.alto < 160 ? 1.75 : 1.0;
+  /// En miniaturas la cámara se acerca lo justo para ver la planta completa.
+  double _ajustePorAlto() => widget.alto < 160 ? 1.45 : 1.0;
 
   /// Botón redondo de zoom sobre el visor.
   Widget _botonZoom(IconData icono, VoidCallback onTap) {
