@@ -20,3 +20,16 @@ const bool kFlag3D = bool.fromEnvironment('ENABLE_3D', defaultValue: true);
 /// Es [kFlag3D] menos el entorno de test: los widget tests no tienen GPU,
 /// y si montáramos el visor romperían la suite (`flutter test`).
 bool get kEnable3D => kFlag3D && !esEntornoDeTest;
+
+/// ─── Modo demostración ────────────────────────────────────────────────
+///
+/// Habilita tres ayudas pensadas para **exponer en vivo**:
+///   • "Cargar jardín de ejemplo" (3 cultivos con edades distintas).
+///   • Botón "+30 días" en cada cultivo (simula el paso del tiempo).
+///   • Selector de clima en la ficha (sol / lluvia / tormenta / nieve / noche)
+///     para que la interacción con la planta se vea aunque no llueva.
+///
+/// Se puede apagar sin tocar código:
+///
+///     flutter run --dart-define=DEMO=false
+const bool kModoDemo = bool.fromEnvironment('DEMO', defaultValue: true);

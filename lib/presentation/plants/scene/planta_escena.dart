@@ -15,21 +15,50 @@ const double kBaseMaceta = 0.36;
 /// runtime a partir de [spec], así que sirve para cualquier especie que
 /// devuelva la API. El [clima] cambia tres cosas: la luz (en la vista), el
 /// balanceo por viento y las partículas de lluvia/nieve.
-List<Widget> nodosDePlanta(Planta3DSpec spec, {Clima? clima}) {
+List<Widget> nodosDePlanta(
+  Planta3DSpec spec, {
+  Clima? clima,
+  bool regando = false,
+  double estres = 0,
+}) {
   final materialMaceta = _pbr(const Color(0xFFB5623C), rough: 0.92);
   final materialTierra = _pbr(const Color(0xFF4A3728), rough: 1.0);
   final materialTallo = _pbr(spec.colorTallo, rough: 0.85);
-  final materialHoja = _pbr(spec.colorHoja, rough: 0.70);
+  // El color de la hoja cambia con la fase y se apaga con el estrés hídrico.
+  final colorHoja =
+      Color.lerp(
+        spec.colorHojaEnFase,
+        const Color(0xFFBDB76B),
+        0.35 * estres.clamp(0.0, 1.0),
+      ) ??
+      spec.colorHojaEnFase;
+  final materialHoja = _pbr(colorHoja, rough: 0.70);
   final materialFlor = UnlitMaterial()..baseColorFactor = _rgba(spec.colorFlor);
+  final materialFruto = _pbr(spec.colorFrutoEnFase, rough: 0.45);
 
   final alto = spec.altura;
+
+  // La forma la decide el perfil del cultivo (cereal, hoja verde, árbol...).
+  final perfil = spec.perfil;
 
   // Geometrías compartidas: se crean UNA vez y las reusan todos los nodos
   // (misma identidad => un solo buffer en GPU).
   final geoHoja = SphereGeometry(radius: 0.17, segments: 14, rings: 8);
   final geoFlor = SphereGeometry(radius: 0.055, segments: 10, rings: 6);
+  final geoFruto = SphereGeometry(radius: 0.075, segments: 12, rings: 8);
 
   return [
+    // ── Suelo: disco amplio que recibe la sombra (sensación de campo) ──
+    SceneNode(
+      name: 'suelo',
+      children: [
+        SceneMesh(
+          geometry: DiscGeometry(radius: 1.7, segments: 48),
+          material: _pbr(const Color(0xFFBCCBB8), rough: 1.0),
+        ),
+      ],
+    ),
+
     // ── La maceta NO se mueve: el viento sólo mueve la planta ──────────
     SceneNode(
       name: 'maceta',
@@ -84,8 +113,8 @@ List<Widget> nodosDePlanta(Planta3DSpec spec, {Clima? clima}) {
           children: [
             SceneMesh(
               geometry: CylinderGeometry(
-                bottomRadius: 0.05,
-                topRadius: 0.024,
+                bottomRadius: 0.05 * perfil.grosorTallo,
+                topRadius: 0.024 * perfil.grosorTallo,
                 height: alto,
                 radialSegments: 14,
               ),
@@ -98,17 +127,30 @@ List<Widget> nodosDePlanta(Planta3DSpec spec, {Clima? clima}) {
           alto: alto,
           geometria: geoHoja,
           material: materialHoja,
+          viento: clima?.fuerzaViento ?? 0.15,
+          estres: estres,
         ),
-        ..._flores(
-          spec: spec,
-          alto: alto,
-          geometria: geoFlor,
-          material: materialFlor,
-        ),
+        // Ciclo de vida: la flor aparece en floración y se convierte en fruto
+        // en la fructificación. Fuera de esas fases no se dibujan.
+        if (spec.tieneFlores)
+          ..._flores(
+            spec: spec,
+            alto: alto,
+            geometria: geoFlor,
+            material: materialFlor,
+          ),
+        if (spec.tieneFrutos)
+          ..._frutos(
+            spec: spec,
+            alto: alto,
+            geometria: geoFruto,
+            material: materialFruto,
+          ),
       ],
     ),
 
     ..._particulasDelClima(clima),
+    if (regando) ..._gotasDeRiego(),
   ];
 }
 
@@ -118,13 +160,18 @@ List<Widget> _hojas({
   required double alto,
   required Geometry geometria,
   required Material material,
+  required double viento,
+  required double estres,
 }) {
   final hojas = <Widget>[];
-  for (var i = 0; i < spec.numeroHojas; i++) {
-    final avance = spec.numeroHojas == 1 ? 0.5 : i / (spec.numeroHojas - 1);
+  final perfil = spec.perfil;
+  final total = spec.hojasVisibles;
+
+  for (var i = 0; i < total; i++) {
+    final avance = total == 1 ? 0.5 : i / (total - 1);
     final angulo = i * 2.399963229728653; // 137.5°: el reparto de las plantas
     final altura = 0.10 + avance * (alto * 0.90);
-    final radio = 0.16 + 0.06 * math.sin(i * 1.7);
+    final radio = (0.16 + 0.06 * math.sin(i * 1.7)) * perfil.dispersion;
 
     hojas.add(
       SceneNode(
@@ -135,12 +182,25 @@ List<Widget> _hojas({
         ),
         // Giro (Y) para orientar la hoja hacia afuera...
         rotation: vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), -angulo),
+        // Viento por segmentos: cada hoja oscila con su fase y la amplitud
+        // crece con la altura, así la planta se flexiona y no se mueve rígida.
+        components: [
+          ComponenteBalanceoHoja(
+            amplitud: 0.04 + 0.10 * avance * (0.5 + viento),
+            fase: i * 0.9,
+            velocidad: 1.0 + viento * 2.2,
+          ),
+        ],
         children: [
-          // ...e inclinación (Z) para que apunte hacia arriba.
+          // ...e inclinación (Z) según el perfil (cereal colgante vs hoja verde).
+          // Con estrés hídrico las hojas se caen hacia abajo.
           SceneNode(
-            rotation: vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), 0.45),
-            // Esfera "aplastada" = hoja simple.
-            scale: vm.Vector3(1.0, 0.22, 0.55),
+            rotation: vm.Quaternion.axisAngle(
+              vm.Vector3(0, 0, 1),
+              perfil.anguloHoja + 0.7 * estres.clamp(0.0, 1.0),
+            ),
+            // Esfera "aplastada" = hoja, con ancho/largo del perfil.
+            scale: vm.Vector3(perfil.anchoHoja, 0.22, perfil.largoHoja),
             children: [SceneMesh(geometry: geometria, material: material)],
           ),
         ],
@@ -164,6 +224,26 @@ List<Widget> _flores({
           math.cos(j * 2.1) * 0.10,
           alto * 0.97 - j * 0.05,
           math.sin(j * 2.1) * 0.10,
+        ),
+        children: [SceneMesh(geometry: geometria, material: material)],
+      ),
+  ];
+}
+
+/// Frutos en la punta del tallo (fase de fructificación).
+List<Widget> _frutos({
+  required Planta3DSpec spec,
+  required double alto,
+  required Geometry geometria,
+  required Material material,
+}) {
+  return [
+    for (var j = 0; j < spec.numeroFlores; j++)
+      SceneNode(
+        position: vm.Vector3(
+          math.cos(j * 2.1) * 0.13,
+          alto * 0.96 - j * 0.07,
+          math.sin(j * 2.1) * 0.13,
         ),
         children: [SceneMesh(geometry: geometria, material: material)],
       ),
@@ -214,6 +294,37 @@ List<Widget> _particulasDelClima(Clima? clima) {
             velocidad: esNieve ? 0.30 : 1.50 + azar.nextDouble() * 0.60,
             alturaMaxima: 2.40,
             alturaMinima: 0.02,
+            fase: azar.nextDouble() * math.pi * 2,
+          ),
+        ],
+        children: [SceneMesh(geometry: geometria, material: material)],
+      ),
+  ];
+}
+
+/// Gotas del riego: pocas, rápidas y cayendo sobre la maceta.
+///
+/// Se muestran mientras el usuario mantiene el riego activo (unos segundos),
+/// así el gesto de "regar" se ve en la escena.
+List<Widget> _gotasDeRiego() {
+  final material = UnlitMaterial()
+    ..baseColorFactor = vm.Vector4(0.45, 0.75, 1.0, 1.0);
+  final geometria = SphereGeometry(radius: 0.016, segments: 6, rings: 4);
+  final azar = math.Random(21);
+
+  return [
+    for (var i = 0; i < 18; i++)
+      SceneNode(
+        position: vm.Vector3(
+          (azar.nextDouble() - 0.5) * 0.55,
+          0.9 + azar.nextDouble() * 0.9,
+          (azar.nextDouble() - 0.5) * 0.55,
+        ),
+        components: [
+          ComponenteCaida(
+            velocidad: 2.4 + azar.nextDouble() * 0.8,
+            alturaMaxima: 1.8,
+            alturaMinima: kBaseMaceta,
             fase: azar.nextDouble() * math.pi * 2,
           ),
         ],
@@ -275,6 +386,41 @@ class ComponenteBalanceo extends Component {
     final angulo = math.sin(_tiempo * velocidad) * amplitud;
 
     node.rotation = vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), angulo);
+  }
+}
+
+/// Balanceo propio de una hoja: oscila sobre su orientación base.
+///
+/// Es lo que da el "viento por segmentos": las hojas altas se mueven más y con
+/// desfase, así la planta se flexiona en vez de girar rígida como un bloque.
+class ComponenteBalanceoHoja extends Component {
+  ComponenteBalanceoHoja({
+    required this.amplitud,
+    required this.fase,
+    required this.velocidad,
+  });
+
+  final double amplitud;
+  final double fase;
+  final double velocidad;
+
+  vm.Quaternion? _base;
+  double _tiempo = 0;
+
+  @override
+  void onMount() {
+    // Guardamos la orientación original (giro + inclinación de la hoja).
+    _base = node.rotation;
+  }
+
+  @override
+  void update(double deltaSeconds) {
+    final base = _base;
+    if (base == null) return;
+
+    _tiempo += deltaSeconds;
+    final angulo = math.sin(_tiempo * velocidad + fase) * amplitud;
+    node.rotation = base * vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), angulo);
   }
 }
 

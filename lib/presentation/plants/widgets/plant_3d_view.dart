@@ -25,6 +25,8 @@ class Plant3DView extends StatefulWidget {
     this.alto = 300,
     this.habilitado,
     this.fallback,
+    this.regando = false,
+    this.estres = 0,
   });
 
   /// Parámetros del modelo (porte, altura, hojas, colores...).
@@ -43,12 +45,29 @@ class Plant3DView extends StatefulWidget {
   /// Qué mostrar si el 3D está apagado (por defecto, un aviso discreto).
   final Widget? fallback;
 
+  /// Mientras es `true`, caen gotas de agua sobre la maceta (regado).
+  final bool regando;
+
+  /// Estrés hídrico 0..1: apaga el verde y hace caer las hojas.
+  final double estres;
+
   @override
   State<Plant3DView> createState() => _Plant3DViewState();
 }
 
 class _Plant3DViewState extends State<Plant3DView> {
   Scene? _escena;
+
+  /// Órbita y zoom controlados por el usuario.
+  ///
+  /// Son `ValueNotifier` a propósito: el `cameraBuilder` se evalúa cada frame y
+  /// los lee sin reconstruir el árbol (si hiciéramos `setState` en cada
+  /// arrastre, se recrearían todos los nodos de la escena).
+  final ValueNotifier<double> _azimut = ValueNotifier<double>(0);
+  final ValueNotifier<double> _zoom = ValueNotifier<double>(1.0);
+
+  static const double _zoomMin = 0.55;
+  static const double _zoomMax = 3.0;
 
   /// ¿Dibujamos 3D? `habilitado` manda; si es `null`, decide [kEnable3D].
   bool get _activo => widget.habilitado ?? kEnable3D;
@@ -57,6 +76,13 @@ class _Plant3DViewState extends State<Plant3DView> {
   void initState() {
     super.initState();
     if (_activo) _obtenerEscena();
+  }
+
+  @override
+  void dispose() {
+    _azimut.dispose();
+    _zoom.dispose();
+    super.dispose();
   }
 
   @override
@@ -138,6 +164,9 @@ class _Plant3DViewState extends State<Plant3DView> {
       direction: vm.Vector3(-0.55, -1.20, -0.45),
       color: color,
       intensity: intensidad,
+      // Sombras suaves: la maceta y el suelo proyectan sobre el terreno.
+      castsShadow: true,
+      shadowSoftness: 0.12,
     );
     escena.environmentIntensity = ambiente;
   }
@@ -149,45 +178,108 @@ class _Plant3DViewState extends State<Plant3DView> {
     }
 
     return _marco(
-      SceneView(
-        _obtenerEscena(),
-        // 30 fps a propósito: las animaciones son lentas y así no gastamos
-        // batería dibujando 60 fps para nada.
-        maxFrameRate: 30,
-        cameraBuilder: _camara,
-        loadingBuilder: (context, progress) => const Center(
-          child: SizedBox(
-            width: 28,
-            height: 28,
-            child: CircularProgressIndicator(
-              strokeWidth: 2.4,
-              color: kPrimaryColor,
+      Stack(
+        children: [
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              // Arrastre horizontal: gira la planta. Al ser un gesto
+              // horizontal, el scroll vertical de la ficha sigue funcionando.
+              onHorizontalDragUpdate: (detalle) {
+                _azimut.value -= detalle.delta.dx * 0.012;
+              },
+              // Doble toque: vuelve a la vista original.
+              onDoubleTap: () {
+                _azimut.value = 0;
+                _zoom.value = 1;
+              },
+              child: SceneView(
+                _obtenerEscena(),
+                // 30 fps a propósito: las animaciones son lentas y así no
+                // gastamos batería dibujando 60 fps para nada.
+                maxFrameRate: 30,
+                cameraBuilder: _camara,
+                loadingBuilder: (context, progress) => const Center(
+                  child: SizedBox(
+                    width: 28,
+                    height: 28,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.4,
+                      color: kPrimaryColor,
+                    ),
+                  ),
+                ),
+                // Si el dispositivo no puede con Flutter GPU (web sin WebGL2,
+                // driver viejo...), mostramos el aviso en vez de una pantalla
+                // roja.
+                errorBuilder: (context, error, retry) => const _AvisoSin3D(),
+                children: nodosDePlanta(
+                  widget.spec,
+                  clima: widget.clima,
+                  regando: widget.regando,
+                  // Mientras se riega, las hojas "reviven" en la escena.
+                  estres: widget.regando ? 0 : widget.estres,
+                ),
+              ),
             ),
           ),
-        ),
-        // Si el dispositivo no puede con Flutter GPU (web sin WebGL2, driver
-        // viejo...), mostramos el aviso en vez de una pantalla roja.
-        errorBuilder: (context, error, retry) => const _AvisoSin3D(),
-        children: nodosDePlanta(widget.spec, clima: widget.clima),
+          Positioned(
+            right: 6,
+            bottom: 6,
+            child: Column(
+              children: [
+                _botonZoom(
+                  Icons.add_rounded,
+                  () => _zoom.value = (_zoom.value * 1.25).clamp(
+                    _zoomMin,
+                    _zoomMax,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                _botonZoom(
+                  Icons.remove_rounded,
+                  () => _zoom.value = (_zoom.value / 1.25).clamp(
+                    _zoomMin,
+                    _zoomMax,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  /// Cámara en órbita lenta alrededor de la planta.
+  /// Botón redondo de zoom sobre el visor.
+  Widget _botonZoom(IconData icono, VoidCallback onTap) {
+    return IconButton(
+      onPressed: onTap,
+      tooltip: icono == Icons.add_rounded ? 'Acercar' : 'Alejar',
+      icon: Icon(icono, size: 16, color: kDarkGreenColor),
+      style: IconButton.styleFrom(
+        backgroundColor: Colors.white.withValues(alpha: 0.85),
+        minimumSize: const Size(30, 30),
+        padding: EdgeInsets.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+    );
+  }
+
+  /// Cámara en órbita: gira sola despacio y responde al arrastre del usuario.
   Camera _camara(Duration transcurrido) {
     final t = transcurrido.inMicroseconds / 1e6;
     final alto = widget.spec.altura;
     final centro = vm.Vector3(0, kBaseMaceta + alto * 0.42, 0);
-    final radio = 1.70 + alto * 0.95;
+    final radio = (1.70 + alto * 0.95) / _zoom.value;
+
+    // Órbita automática muy lenta + el ángulo que eligió el usuario.
+    final angulo = _azimut.value + t * 0.09;
 
     return PerspectiveCamera(
       position:
           centro +
-          vm.Vector3(
-            math.sin(t * 0.32) * radio,
-            0.28,
-            math.cos(t * 0.32) * radio,
-          ),
+          vm.Vector3(math.sin(angulo) * radio, 0.30, math.cos(angulo) * radio),
       target: centro,
       fovRadiansY: 38 * math.pi / 180,
     );
@@ -202,25 +294,47 @@ class _Plant3DViewState extends State<Plant3DView> {
 }
 
 /// Aviso sobrio cuando no se puede dibujar 3D (web viejo, GPU no disponible).
+///
+/// Es responsivo a propósito: en una miniatura de 104×104 no entra el texto,
+/// así que muestra solo el icono.
 class _AvisoSin3D extends StatelessWidget {
   const _AvisoSin3D();
 
   @override
   Widget build(BuildContext context) {
-    return const ColoredBox(
+    return ColoredBox(
       color: kHeroSurfaceColor,
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.view_in_ar_outlined, size: 38, color: kLeafColor),
-            SizedBox(height: 8),
-            Text(
-              'Vista 3D no disponible',
-              style: TextStyle(fontSize: 13, color: kSoftTextColor),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final compacto =
+              constraints.maxHeight < 110 || constraints.maxWidth < 140;
+
+          return Center(
+            child: Padding(
+              padding: EdgeInsets.all(compacto ? 6 : 10),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.view_in_ar_outlined,
+                    size: compacto ? 24 : 38,
+                    color: kLeafColor,
+                  ),
+                  if (!compacto) ...[
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Vista 3D no disponible',
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13, color: kSoftTextColor),
+                    ),
+                  ],
+                ],
+              ),
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }

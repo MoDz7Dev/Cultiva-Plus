@@ -1,9 +1,13 @@
 import 'dart:io';
 
 import 'package:cultiva_plus/config/theme/app_theme.dart';
+import 'package:cultiva_plus/data/models/cultivo.dart';
 import 'package:cultiva_plus/data/models/plant_identification.dart';
+import 'package:cultiva_plus/data/services/cultivo_repositorio.dart';
+import 'package:cultiva_plus/data/services/analisis_foto.dart';
 import 'package:cultiva_plus/presentation/plants/models/planta_3d_spec.dart';
 import 'package:cultiva_plus/presentation/plants/widgets/planta_3d_card.dart';
+import 'package:cultiva_plus/presentation/plants/widgets/salud_de_foto.dart';
 import 'package:flutter/material.dart';
 
 /// Pantalla que muestra el resultado de una identificación.
@@ -16,6 +20,7 @@ class PlantResultScreen extends StatelessWidget {
     required this.fotoPath,
     required this.identificacion,
     this.detalle,
+    this.repositorio,
   });
 
   /// Ruta local de la foto que se acaba de escanear.
@@ -26,6 +31,9 @@ class PlantResultScreen extends StatelessWidget {
 
   /// Ficha de Trefle (puede ser null si la especie no está en su catálogo).
   final DetallePlanta? detalle;
+
+  /// Repositorio del jardín. Inyectable en tests; por defecto, prefs.
+  final CultivoRepositorio? repositorio;
 
   // ── Paleta de marca ──
   // Los valores viven en `config/theme/app_colors.dart`; estos alias solo
@@ -92,6 +100,9 @@ class PlantResultScreen extends StatelessWidget {
                   _etiquetas(),
                   const SizedBox(height: 22),
                   _resumen(nombreComun),
+                  const SizedBox(height: 20),
+                  // Visión artificial propia: salud medida en la foto.
+                  SaludDeFoto(fotoPath: fotoPath),
                   const SizedBox(height: 24),
                   // Modelo 3D generado al vuelo a partir de la identificación.
                   // La tarjeta consulta el clima y la escena reacciona a él.
@@ -556,25 +567,8 @@ class PlantResultScreen extends StatelessWidget {
           child: SizedBox(
             height: 52,
             child: ElevatedButton(
-              // TODO: pendiente -> guardar la planta en el jardin del usuario.
-              // Mientras no exista el jardin, confirmamos la accion para que
-              // el boton no quede muerto.
-              onPressed: () {
-                final nombre =
-                    detalle?.nombreComun ??
-                    identificacion.mejor?.nombreComun ??
-                    'Planta';
-                ScaffoldMessenger.of(context)
-                  ..hideCurrentSnackBar()
-                  ..showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        '¡$nombre guardada! (proximamente en tu jardin)',
-                      ),
-                      behavior: SnackBarBehavior.floating,
-                    ),
-                  );
-              },
+              // Guarda la planta en el jardín (persistencia real).
+              onPressed: () => _guardar(context),
               style: ElevatedButton.styleFrom(
                 backgroundColor: _verde,
                 shape: RoundedRectangleBorder(
@@ -594,6 +588,40 @@ class PlantResultScreen extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  // ─── Guardar en el jardín ──────────────────────────────────────────
+  //
+  // El cultivo guarda la foto, la fecha de siembra (hoy) y la spec 3D, así el
+  // jardín puede mostrar el seguimiento (días, etapa, avance) más adelante.
+  Future<void> _guardar(BuildContext context) async {
+    // La salud se mide sobre la misma foto (el analizador cachea, así que el
+    // widget de arriba y este guardado comparten el resultado).
+    final vegetacion = await AnalizadorVegetacion.analizarArchivo(fotoPath);
+
+    final cultivo = Cultivo.desde(
+      mejor: identificacion.mejor,
+      detalle: detalle,
+      fotoPath: fotoPath,
+      vegetacion: vegetacion,
+    );
+    final repo = repositorio ?? CultivoRepositorioPrefs();
+    final guardado = await repo.guardar(cultivo);
+
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            guardado
+                ? '¡${cultivo.nombreComun} guardada en tu jardín!'
+                : '¡${cultivo.nombreComun} guardada! '
+                      '(no se pudo escribir el almacenamiento)',
+          ),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
   }
 
   // ─── Atribución obligatoria de las APIs ────────────────────────────

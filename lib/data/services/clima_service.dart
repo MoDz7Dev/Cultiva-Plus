@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:cultiva_plus/data/models/clima.dart';
+import 'package:cultiva_plus/data/models/clima_diario.dart';
 import 'package:http/http.dart' as http;
 
 /// Clima actual para la escena 3D de una planta.
@@ -115,6 +116,69 @@ class ClimaService {
     if (json is! Map) return null;
 
     return Clima.desdeOpenMeteo(json.cast<String, dynamic>(), lugar: lugar);
+  }
+
+  /// Últimos [dias] días de clima diario (para el motor de crecimiento).
+  ///
+  /// Pide a Open-Meteo los máximos/mínimos y la lluvia de cada día, incluidos
+  /// los días pasados (`past_days`). Si algo falla devuelve una lista vacía:
+  /// el motor sabe estimar con la media de respaldo.
+  Future<List<ClimaDiario>> diasRecientes({int dias = 31}) async {
+    try {
+      final (lat, lon, _) = await _ubicacion();
+
+      final url = Uri.parse('https://api.open-meteo.com/v1/forecast').replace(
+        queryParameters: <String, String>{
+          'latitude': lat.toStringAsFixed(4),
+          'longitude': lon.toStringAsFixed(4),
+          'daily':
+              'temperature_2m_max,temperature_2m_min,precipitation_sum,'
+              'et0_fao_evapotranspiration',
+          'past_days': dias.clamp(1, 92).toString(),
+          'forecast_days': '1',
+          'timezone': 'auto',
+        },
+      );
+
+      final respuesta = await _cliente.get(url).timeout(_timeout);
+      if (respuesta.statusCode != 200) return const [];
+
+      final json = jsonDecode(utf8.decode(respuesta.bodyBytes));
+      if (json is! Map) return const [];
+
+      final diario = (json['daily'] as Map?)?.cast<String, dynamic>();
+      if (diario == null) return const [];
+
+      final fechas = (diario['time'] as List?) ?? const [];
+      final maximas = (diario['temperature_2m_max'] as List?) ?? const [];
+      final minimas = (diario['temperature_2m_min'] as List?) ?? const [];
+      final lluvias = (diario['precipitation_sum'] as List?) ?? const [];
+      final et0s = (diario['et0_fao_evapotranspiration'] as List?) ?? const [];
+
+      num? valor(List lista, int i) =>
+          i < lista.length ? (lista[i] as num?) : null;
+
+      final resultado = <ClimaDiario>[];
+      for (var i = 0; i < fechas.length; i++) {
+        final fecha = DateTime.tryParse('${fechas[i]}');
+        final tMax = valor(maximas, i)?.toDouble();
+        final tMin = valor(minimas, i)?.toDouble();
+        if (fecha == null || tMax == null || tMin == null) continue;
+
+        resultado.add(
+          ClimaDiario(
+            fecha: fecha,
+            temperaturaMaxC: tMax,
+            temperaturaMinC: tMin,
+            lluviaMm: valor(lluvias, i)?.toDouble() ?? 0,
+            et0Mm: valor(et0s, i)?.toDouble() ?? 0,
+          ),
+        );
+      }
+      return resultado;
+    } catch (_) {
+      return const [];
+    }
   }
 
   /// Libera el cliente HTTP.

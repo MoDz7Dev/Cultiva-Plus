@@ -24,9 +24,9 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
-	<!-- 3D: habilita Flutter GPU (lo usa el paquete `flutter_scene`).
-	     Sin esto el visor no dibuja nada en release; en debug hay que pasar
-	     `flutter run --enable-flutter-gpu`. -->
+	<!-- 3D: habilita Flutter GPU (lo usa el paquete flutter_scene).
+	     Sin esto el visor no dibuja nada en release. En debug hay que
+	     pasar el flag "enable flutter gpu" al ejecutar la app. -->
 	<key>FLTEnableFlutterGPU</key>
 	<true/>
 	<key>LSRequiresIPhoneOS</key>
