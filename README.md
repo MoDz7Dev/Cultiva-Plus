@@ -400,6 +400,25 @@ devolvieron Pl@ntNet y Trefle (porte, familia, luz y humedad que pide la ficha).
 Si la consulta del clima falla (sin internet, servicio caído), la planta se
 dibuja con **luz neutra**: el clima es un adorno y nunca rompe la ficha.
 
+### Clima simulado y balance de agua (`clima_simulado.dart`)
+
+Cambiar el escenario en la ficha **mueve el agua de verdad**:
+
+| Escenario | Aporte al suelo | ET0 | Efecto |
+| --- | --- | --- | --- |
+| Sol | 0 mm | ~5,5 mm/día | El suelo se seca |
+| Lluvia / tormenta | 20 / 35 mm | 0,8 / 0,6 mm/día | El suelo se carga |
+| Nieve | 12 mm (agua equivalente) | 0,3 mm/día | **Frío real (mín ≤ 0 °C) → alerta de helada** |
+| Niebla | 2 mm (rocío) | 1,2 mm/día | Cambio pequeño |
+
+- El escenario reemplaza los **últimos 3 días** del histórico: con un solo día el
+  cambio era imperceptible sobre un tanque de 60 mm.
+- El balance hídrico cuenta **desde el día de siembra hasta hoy, ambos
+  incluidos**, así un cultivo sembrado hoy ya evapora hoy (antes el agua se
+  quedaba clavada en el 60 % inicial y parecía que el panel no hacía nada).
+- Al elegir *Nieve* el termómetro baja a 0 °C y el día simulado fuerza mínima
+  bajo cero: la alerta de helada aparece de verdad.
+
 ### Formas por tipo de cultivo (`perfil_cultivo.dart`)
 
 El perfil no es solo "más alto o más bajo": cambia **la forma** del modelo.

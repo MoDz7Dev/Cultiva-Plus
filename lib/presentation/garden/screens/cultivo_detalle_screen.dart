@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:cultiva_plus/config/theme/app_colors.dart';
 import 'package:cultiva_plus/data/models/clima.dart';
@@ -9,6 +8,7 @@ import 'package:cultiva_plus/data/models/evento_cultivo.dart';
 import 'package:cultiva_plus/data/services/alertas.dart';
 import 'package:cultiva_plus/data/services/analisis_foto.dart';
 import 'package:cultiva_plus/data/services/balance_hidrico.dart';
+import 'package:cultiva_plus/data/services/clima_simulado.dart';
 import 'package:cultiva_plus/data/services/cultivo_repositorio.dart';
 import 'package:cultiva_plus/data/services/manejo_cultivo.dart';
 import 'package:cultiva_plus/data/services/motor_crecimiento.dart';
@@ -127,11 +127,16 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
     );
   }
 
-  /// Humedad estimada según el escenario (lluvia = más húmedo).
-  double get _humedadSimulada => switch (_escenario) {
+  /// Condición que se está simulando: la elegida o, si no hay, el clima real.
+  CondicionClima get _condicionActual =>
+      _escenario ?? _climaEfectivo?.condicion ?? CondicionClima.despejado;
+
+  /// Humedad estimada según la condición (lluvia = más húmedo, nieve = 80 %).
+  double get _humedadSimulada => switch (_condicionActual) {
     CondicionClima.lluvia || CondicionClima.llovizna => 85,
     CondicionClima.tormenta => 92,
     CondicionClima.niebla => 88,
+    CondicionClima.nieve => 80,
     CondicionClima.despejado => 45,
     _ => 65,
   };
@@ -142,29 +147,20 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
     return _temperaturaDemo ?? base;
   }
 
-  /// Días de clima + el "hoy" simulado, para que el clima elegido mueva
-  /// de verdad el agua y el crecimiento.
+  /// Histórico + el escenario elegido.
+  ///
+  /// El escenario reemplaza los **últimos 3 días** (hoy incluido) con cifras
+  /// coherentes de ET0 y aporte de agua, así el agua del suelo, el estrés y
+  /// las alertas reaccionan de verdad al cambiar el clima.
   List<ClimaDiario> get _diasSimulados {
-    final base = [...widget.dias];
-    final temperatura = _temperaturaActual;
+    // Sin ajustes manuales, el histórico se usa tal cual (datos reales).
+    if (_escenario == null && _temperaturaDemo == null) return widget.dias;
 
-    final lluvia = switch (_escenario) {
-      CondicionClima.llovizna => 8.0,
-      CondicionClima.lluvia => 20.0,
-      CondicionClima.tormenta => 35.0,
-      _ => 0.0,
-    };
-
-    base.add(
-      ClimaDiario(
-        fecha: DateTime.now(),
-        temperaturaMaxC: temperatura + 6,
-        temperaturaMinC: temperatura - 6,
-        lluviaMm: lluvia,
-        et0Mm: 3.5 + math.max(0, temperatura - 25) * 0.3,
-      ),
+    return ClimaSimulado.conEscenario(
+      historico: widget.dias,
+      condicion: _condicionActual,
+      temperaturaC: _temperaturaActual,
     );
-    return base;
   }
 
   /// Riesgo de plaga según la humedad y la temperatura simuladas.
@@ -1380,6 +1376,8 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
                 _chipClima(etiqueta, condicion, noche),
             ],
           ),
+          const SizedBox(height: 6),
+          _notaDelEscenario(),
           _sliderParametro(
             'Temperatura',
             temperatura.toDouble(),
@@ -1404,6 +1402,34 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
     );
   }
 
+  /// Explica qué le hace el escenario al agua del suelo: con un solo día de
+  /// simulación el cambio se perdía y parecía que el número no se movía.
+  Widget _notaDelEscenario() {
+    final condicion = _condicionActual;
+    final et0 = ClimaSimulado.et0De(condicion, _temperaturaActual);
+    final aporte = ClimaSimulado.aporteDeAgua(condicion);
+    final dias = ClimaSimulado.diasDeEscenario;
+
+    final texto = aporte > 0
+        ? 'Últimos $dias días con este clima: +${aporte.round()} mm y ET0 '
+              '${et0.toStringAsFixed(1)} mm/día.'
+        : 'Últimos $dias días con este clima: ET0 ${et0.toStringAsFixed(1)} '
+              'mm/día y nada de lluvia.';
+
+    return Row(
+      children: [
+        const Icon(Icons.water_drop_outlined, size: 11, color: kSoftTextColor),
+        const SizedBox(width: 4),
+        Expanded(
+          child: Text(
+            texto,
+            style: const TextStyle(fontSize: 9.5, color: kSoftTextColor),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _chipClima(String etiqueta, CondicionClima? condicion, bool noche) {
     final activo = _escenario == condicion && _forzarNoche == noche;
 
@@ -1412,6 +1438,13 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
       onTap: () => setState(() {
         _escenario = condicion;
         _forzarNoche = noche;
+
+        // La nieve sólo tiene sentido con frío: llevamos el termómetro a 0 °C
+        // (y el día simulado fuerza bajo cero, así salta la alerta de helada).
+        if (condicion == CondicionClima.nieve) {
+          _temperaturaDemo = 0;
+        }
+
         _recalcular();
       }),
       child: Container(
