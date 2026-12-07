@@ -1,4 +1,5 @@
 import 'package:cultiva_plus/data/models/cultivo.dart';
+import 'package:cultiva_plus/data/services/manejo_cultivo.dart';
 import 'package:cultiva_plus/data/services/motor_crecimiento.dart';
 
 /// Una planta ubicada dentro de la parcela.
@@ -34,6 +35,10 @@ class ResultadoCampo {
     required this.plantasPorHectarea,
     required this.rendimientoKgHa,
     required this.potencialKgPlanta,
+    this.factorDensidad = 1,
+    this.eficienciaRiego = 0.9,
+    this.nutrientes = 0.7,
+    this.riesgoPlaga,
   });
 
   final List<PlantaEnParcela> plantas;
@@ -49,6 +54,18 @@ class ResultadoCampo {
 
   /// Potencial de una planta adulta y sana (kg).
   final double potencialKgPlanta;
+
+  /// Factor de competencia por densidad (1 = densidad de referencia).
+  final double factorDensidad;
+
+  /// Eficiencia del método de riego elegido.
+  final double eficienciaRiego;
+
+  /// Nutrientes disponibles (0..1).
+  final double nutrientes;
+
+  /// Riesgo de plaga/enfermedad considerado, si hay.
+  final RiesgoPlaga? riesgoPlaga;
 
   /// Toneladas por hectárea, que es como se habla en el campo.
   double get rendimientoTonHa => rendimientoKgHa / 1000;
@@ -81,9 +98,13 @@ class SimulacionCampo {
     int columnas = 3,
     double distanciaM = 0.45,
     double surcoM = 0.75,
+    MetodoRiego riego = MetodoRiego.goteo,
+    double nutrientes = 0.7,
+    RiesgoPlaga? plaga,
   }) {
     final potencial = _potencialKgPlanta(cultivo);
     final azar = _semilla(cultivo.nombreCientifico);
+    final plantasPorHa = 10000 / (distanciaM * surcoM);
 
     final plantas = <PlantaEnParcela>[];
     final ancho = (columnas - 1) * distanciaM;
@@ -113,15 +134,31 @@ class SimulacionCampo {
       }
     }
 
-    final factorAgua = 1 - 0.5 * progreso.estresHidrico;
-    final kgPlanta = potencial * progreso.progreso * factorAgua;
+    final factorDensidad = ManejoCultivo.factorDensidad(plantasPorHa);
+    final factorNutrientes = ManejoCultivo.factorNutrientes(nutrientes);
+    final factorPlaga = ManejoCultivo.factorPlaga(plaga);
+    final factorAgua = 1 - 0.6 * progreso.estresHidrico;
+
+    // Curva sigmoidea: al 50 % del ciclo rinde ~31 %, no la mitad.
+    final kgPlanta =
+        potencial *
+        ManejoCultivo.curvaCrecimiento(progreso.progreso) *
+        factorAgua *
+        factorNutrientes *
+        factorPlaga *
+        factorDensidad;
 
     final rendimientoKg = plantas.fold<double>(
       0,
-      (suma, p) => suma + potencial * p.etapa * p.salud,
+      (suma, p) =>
+          suma +
+          potencial *
+              ManejoCultivo.curvaCrecimiento(p.etapa) *
+              p.salud *
+              factorNutrientes *
+              factorPlaga *
+              factorDensidad,
     );
-
-    final plantasPorHa = 10000 / (distanciaM * surcoM);
 
     return ResultadoCampo(
       plantas: plantas,
@@ -129,6 +166,10 @@ class SimulacionCampo {
       plantasPorHectarea: plantasPorHa,
       rendimientoKgHa: kgPlanta * plantasPorHa,
       potencialKgPlanta: potencial,
+      factorDensidad: factorDensidad,
+      eficienciaRiego: riego.eficiencia,
+      nutrientes: nutrientes,
+      riesgoPlaga: plaga,
     );
   }
 

@@ -25,6 +25,7 @@ class Cultivo {
     this.ultimoRiego,
     this.riegos = 0,
     this.eventos = const [],
+    this.nutrientes = 0.7,
   });
 
   /// Identificador local (microsegundos de cuando se guardó).
@@ -57,6 +58,9 @@ class Cultivo {
 
   /// Historial de eventos (riegos, mediciones de salud y notas).
   final List<EventoCultivo> eventos;
+
+  /// Nutrientes disponibles (0..1). Se sube abonando.
+  final double nutrientes;
 
   /// Días desde el último riego (`null` si nunca se regó).
   int? diasSinRiego([DateTime? hoy]) {
@@ -138,6 +142,48 @@ class Cultivo {
     );
   }
 
+  /// Copia sin riegos (sirve para comparar "sin manejo" en la simulación).
+  Cultivo sinRiegos() => Cultivo(
+    id: id,
+    nombreComun: nombreComun,
+    nombreCientifico: nombreCientifico,
+    familia: familia,
+    fotoPath: fotoPath,
+    fechaSiembra: fechaSiembra,
+    spec: spec,
+    luz: luz,
+    humedad: humedad,
+    vegetacion: vegetacion,
+    ultimoRiego: null,
+    riegos: 0,
+    eventos: eventos,
+    nutrientes: nutrientes,
+  );
+
+  /// Copia con un abono aplicado: sube nutrientes y deja el evento.
+  Cultivo conAbono(DateTime cuando) => Cultivo(
+    id: id,
+    nombreComun: nombreComun,
+    nombreCientifico: nombreCientifico,
+    familia: familia,
+    fotoPath: fotoPath,
+    fechaSiembra: fechaSiembra,
+    spec: spec,
+    luz: luz,
+    humedad: humedad,
+    vegetacion: vegetacion,
+    ultimoRiego: ultimoRiego,
+    riegos: riegos,
+    eventos: _conEvento(
+      EventoCultivo(
+        tipo: TipoEvento.nota,
+        fecha: cuando,
+        detalle: 'Abono aplicado',
+      ),
+    ),
+    nutrientes: (nutrientes + 0.2).clamp(0.0, 1.0),
+  );
+
   /// Agrega el evento al historial (guarda los últimos 60).
   List<EventoCultivo> _conEvento(EventoCultivo evento) {
     final lista = [...eventos, evento];
@@ -191,6 +237,7 @@ class Cultivo {
     'ultimoRiego': ultimoRiego?.toIso8601String(),
     'riegos': riegos,
     'eventos': eventos.map((e) => e.toJson()).toList(),
+    'nutrientes': nutrientes,
   };
 
   factory Cultivo.fromJson(Map<String, dynamic> json) {
@@ -218,6 +265,7 @@ class Cultivo {
           .whereType<Map>()
           .map((e) => EventoCultivo.fromJson(e.cast<String, dynamic>()))
           .toList(),
+      nutrientes: (json['nutrientes'] as num?)?.toDouble() ?? 0.7,
     );
   }
 
