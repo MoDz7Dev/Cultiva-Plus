@@ -77,4 +77,30 @@ void main() {
     expect(cultivo.diasDesde(ahora), 7);
     expect(cultivo.diasDesde(ahora.subtract(const Duration(days: 30))), 0);
   });
+
+  test('conRiego sube el contador y guarda la fecha', () {
+    final cultivo = Cultivo.desde(
+      mejor: const CandidatoPlanta(
+        nombreComun: 'Papa',
+        nombreCientifico: 'Solanum tuberosum',
+      ),
+      fechaSiembra: ahora,
+      id: 'r1',
+    );
+
+    expect(cultivo.riegos, 0);
+    expect(cultivo.diasSinRiego(ahora), isNull);
+
+    final regado = cultivo.conRiego(ahora);
+
+    expect(regado.riegos, 1);
+    expect(regado.ultimoRiego, ahora);
+    expect(regado.diasSinRiego(ahora), 0);
+    expect(regado.diasSinRiego(ahora.add(const Duration(days: 2))), 2);
+
+    // Y sobrevive al JSON.
+    final copia = Cultivo.fromJson(regado.toJson());
+    expect(copia.riegos, 1);
+    expect(copia.ultimoRiego, ahora);
+  });
 }

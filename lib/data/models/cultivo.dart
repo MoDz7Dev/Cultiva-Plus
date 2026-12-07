@@ -21,6 +21,8 @@ class Cultivo {
     this.luz,
     this.humedad,
     this.vegetacion,
+    this.ultimoRiego,
+    this.riegos = 0,
   });
 
   /// Identificador local (microsegundos de cuando se guardó).
@@ -45,6 +47,19 @@ class Cultivo {
   /// Medición de visión artificial sobre la foto (cobertura verde / salud).
   final ResultadoVegetacion? vegetacion;
 
+  /// Última vez que se regó (para el seguimiento de riego).
+  final DateTime? ultimoRiego;
+
+  /// Cuántas veces se regó desde que se registró.
+  final int riegos;
+
+  /// Días desde el último riego (`null` si nunca se regó).
+  int? diasSinRiego([DateTime? hoy]) {
+    final ultimo = ultimoRiego;
+    if (ultimo == null) return null;
+    return (hoy ?? DateTime.now()).difference(ultimo).inHours ~/ 24;
+  }
+
   /// Días transcurridos desde la siembra (nunca negativo).
   int diasDesde([DateTime? hoy]) {
     final dias = (hoy ?? DateTime.now()).difference(fechaSiembra).inHours / 24;
@@ -66,6 +81,24 @@ class Cultivo {
     luz: luz,
     humedad: humedad,
     vegetacion: vegetacion,
+    ultimoRiego: ultimoRiego,
+    riegos: riegos,
+  );
+
+  /// Copia registrando un riego (sube el contador y la fecha).
+  Cultivo conRiego(DateTime cuando) => Cultivo(
+    id: id,
+    nombreComun: nombreComun,
+    nombreCientifico: nombreCientifico,
+    familia: familia,
+    fotoPath: fotoPath,
+    fechaSiembra: fechaSiembra,
+    spec: spec,
+    luz: luz,
+    humedad: humedad,
+    vegetacion: vegetacion,
+    ultimoRiego: cuando,
+    riegos: riegos + 1,
   );
 
   /// Crea un cultivo a partir de lo que devolvió la identificación.
@@ -105,6 +138,8 @@ class Cultivo {
     'luz': luz,
     'humedad': humedad,
     'vegetacion': vegetacion?.toJson(),
+    'ultimoRiego': ultimoRiego?.toIso8601String(),
+    'riegos': riegos,
   };
 
   factory Cultivo.fromJson(Map<String, dynamic> json) {
@@ -126,6 +161,8 @@ class Cultivo {
       vegetacion: vegetacionJson is Map
           ? ResultadoVegetacion.fromJson(vegetacionJson.cast<String, dynamic>())
           : null,
+      ultimoRiego: DateTime.tryParse((json['ultimoRiego'] as String?) ?? ''),
+      riegos: (json['riegos'] as num?)?.toInt() ?? 0,
     );
   }
 

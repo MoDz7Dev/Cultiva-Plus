@@ -25,6 +25,7 @@ class Plant3DView extends StatefulWidget {
     this.alto = 300,
     this.habilitado,
     this.fallback,
+    this.regando = false,
   });
 
   /// Parámetros del modelo (porte, altura, hojas, colores...).
@@ -42,6 +43,9 @@ class Plant3DView extends StatefulWidget {
 
   /// Qué mostrar si el 3D está apagado (por defecto, un aviso discreto).
   final Widget? fallback;
+
+  /// Mientras es `true`, caen gotas de agua sobre la maceta (regado).
+  final bool regando;
 
   @override
   State<Plant3DView> createState() => _Plant3DViewState();
@@ -168,7 +172,11 @@ class _Plant3DViewState extends State<Plant3DView> {
         // Si el dispositivo no puede con Flutter GPU (web sin WebGL2, driver
         // viejo...), mostramos el aviso en vez de una pantalla roja.
         errorBuilder: (context, error, retry) => const _AvisoSin3D(),
-        children: nodosDePlanta(widget.spec, clima: widget.clima),
+        children: nodosDePlanta(
+          widget.spec,
+          clima: widget.clima,
+          regando: widget.regando,
+        ),
       ),
     );
   }

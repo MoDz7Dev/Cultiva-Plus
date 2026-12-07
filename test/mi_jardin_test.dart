@@ -139,4 +139,25 @@ void main() {
     final guardado = (await repo.listar()).single;
     expect(guardado.diasDesde(), 32);
   });
+
+  testWidgets('el botón Regar registra el riego', (tester) async {
+    final repo = CultivoRepositorioMemoria([
+      _maiz(sembrado: DateTime.now().subtract(const Duration(days: 3))),
+    ]);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MiJardinScreen(repositorio: repo, climaServicio: _climaFalso()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sin riego registrado'), findsOneWidget);
+
+    await tester.tap(find.text('Regar'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Regada hoy'), findsOneWidget);
+    expect((await repo.listar()).single.riegos, 1);
+  });
 }

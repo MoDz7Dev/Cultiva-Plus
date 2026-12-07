@@ -17,6 +17,7 @@ class CultivoCard extends StatelessWidget {
     this.onEliminar,
     this.onTocar,
     this.onSimular,
+    this.onRegar,
   });
 
   final Cultivo cultivo;
@@ -30,6 +31,9 @@ class CultivoCard extends StatelessWidget {
   /// Si no es null, muestra "+30 d": adelanta el tiempo para demostrar el
   /// crecimiento sin esperar días reales.
   final VoidCallback? onSimular;
+
+  /// Si no es null, muestra el botón de regado (guarda la fecha del riego).
+  final VoidCallback? onRegar;
 
   @override
   Widget build(BuildContext context) {
@@ -169,6 +173,61 @@ class CultivoCard extends StatelessWidget {
               ],
             ),
           ),
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.water_drop_outlined,
+                size: 12,
+                color: kSoftTextColor,
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  _textoRiego(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 10.5, color: kSoftTextColor),
+                ),
+              ),
+              if (onRegar != null)
+                InkWell(
+                  onTap: onRegar,
+                  borderRadius: BorderRadius.circular(20),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: kSoftGreenSurface,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.water_drop_rounded,
+                          size: 12,
+                          color: kPrimaryColor,
+                        ),
+                        SizedBox(width: 4),
+                        Text(
+                          'Regar',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: kPrimaryColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
         if (onSimular != null)
           Padding(
             padding: const EdgeInsets.only(top: 6),
@@ -213,5 +272,15 @@ class CultivoCard extends StatelessWidget {
           ),
       ],
     );
+  }
+
+  /// Estado del riego, en una línea, para la tarjeta.
+  String _textoRiego() {
+    final dias = cultivo.diasSinRiego();
+
+    if (dias == null) return 'Sin riego registrado';
+    if (dias <= 0) return 'Regada hoy · ${cultivo.riegos} veces';
+    if (dias == 1) return 'Regada ayer · ${cultivo.riegos} veces';
+    return 'Hace $dias días · ${cultivo.riegos} veces';
   }
 }

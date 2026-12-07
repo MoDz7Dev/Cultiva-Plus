@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cultiva_plus/config/feature_flags.dart';
 import 'package:cultiva_plus/config/theme/app_colors.dart';
 import 'package:cultiva_plus/data/models/clima.dart';
@@ -8,10 +10,10 @@ import 'package:flutter/material.dart';
 
 /// Tarjeta que muestra la planta identificada en 3D y, si se pudo consultar,
 /// el clima del lugar del usuario: **el clima cambia lo que pasa en la escena**
-/// (luz, balanceo de la planta y lluvia o nieve).
+/// (luz, balanceo, lluvia o nieve).
 ///
-/// Todo es opcional y no rompe nada: si el clima falla, la planta se dibuja con
-/// luz neutra; si el 3D está apagado (tests, web viejo), se ve el aviso.
+/// En modo demostración agrega controles para simular: escenario de clima,
+/// temperatura, viento, etapa de crecimiento y riego.
 class Planta3DCard extends StatefulWidget {
   const Planta3DCard({
     super.key,
@@ -21,16 +23,13 @@ class Planta3DCard extends StatefulWidget {
     this.servicioClima,
   });
 
-  /// Parámetros del modelo 3D (salen de la identificación + la ficha).
   final Planta3DSpec spec;
-
-  /// Alto del visor 3D.
   final double alto;
 
   /// Clima ya resuelto por la pantalla (evita la consulta).
   final Clima? clima;
 
-  /// Servicio inyectable: los tests pasan un `ClimaService` con `MockClient`.
+  /// Servicio inyectable para tests.
   final ClimaService? servicioClima;
 
   @override
@@ -42,31 +41,20 @@ class _Planta3DCardState extends State<Planta3DCard> {
   Clima? _clima;
   bool _cargando = false;
 
-  /// Escenario forzado en modo demostración (`null` = clima real).
+  /// Escenario y noche forzados en modo demo (null = clima real).
   CondicionClima? _escenario;
   bool _forzarNoche = false;
 
-  /// Etapa forzada con el slider (modo demo): permite ver crecer la planta
-  /// recién escaneada sin esperar días.
+  /// Etapa de crecimiento forzada con el slider.
   double? _etapaDemo;
 
-  /// Clima que se pinta en la escena: el real o el elegido para la demo.
-  Clima? get _climaEfectivo {
-    final base = _clima;
-    final escenario = _escenario;
-    if (escenario == null && !_forzarNoche) return base;
+  /// Temperatura y viento elegidos a mano.
+  double? _temperaturaDemo;
+  double? _vientoDemo;
 
-    return Clima(
-      condicion: escenario ?? base?.condicion ?? CondicionClima.despejado,
-      temperaturaC: base?.temperaturaC ?? 22,
-      vientoKmh: escenario == CondicionClima.tormenta
-          ? 38
-          : (base?.vientoKmh ?? 8),
-      humedad: base?.humedad ?? 60,
-      esDeNoche: _forzarNoche,
-      lugar: base?.lugar,
-    );
-  }
+  /// Mientras es true, caen gotas sobre la maceta.
+  bool _regando = false;
+  Timer? _timerRiego;
 
   @override
   void initState() {
@@ -96,9 +84,44 @@ class _Planta3DCardState extends State<Planta3DCard> {
 
   @override
   void dispose() {
+    _timerRiego?.cancel();
     // Sólo cerramos el cliente HTTP que creamos nosotros.
     _servicioPropio?.dispose();
     super.dispose();
+  }
+
+  /// Enciende el riego por unos segundos: cae agua sobre la maceta.
+  void _regar() {
+    if (_regando) return;
+    setState(() => _regando = true);
+    _timerRiego?.cancel();
+    _timerRiego = Timer(const Duration(milliseconds: 2600), () {
+      if (!mounted) return;
+      setState(() => _regando = false);
+    });
+  }
+
+  /// Clima que se pinta: el real o el que se arme con los controles.
+  Clima? get _climaEfectivo {
+    final base = _clima;
+
+    final hayAjustes =
+        _escenario != null ||
+        _forzarNoche ||
+        _temperaturaDemo != null ||
+        _vientoDemo != null;
+    if (!hayAjustes) return base;
+
+    return Clima(
+      condicion: _escenario ?? base?.condicion ?? CondicionClima.despejado,
+      temperaturaC: _temperaturaDemo ?? base?.temperaturaC ?? 22,
+      vientoKmh:
+          _vientoDemo ??
+          (_escenario == CondicionClima.tormenta ? 38 : (base?.vientoKmh ?? 8)),
+      humedad: base?.humedad ?? 60,
+      esDeNoche: _forzarNoche,
+      lugar: base?.lugar,
+    );
   }
 
   @override
@@ -121,14 +144,21 @@ class _Planta3DCardState extends State<Planta3DCard> {
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
             child: _cabecera(clima),
           ),
-          if (kModoDemo)
+          if (kModoDemo) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
               child: _selectorEscenario(),
             ),
-          if (kModoDemo) _sliderEtapa(spec),
+            _sliderEtapa(spec),
+            _ajustesSimulacion(clima),
+          ],
           const SizedBox(height: 6),
-          Plant3DView(spec: spec, clima: clima, alto: widget.alto),
+          Plant3DView(
+            spec: spec,
+            clima: clima,
+            alto: widget.alto,
+            regando: _regando,
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
             child: _efectoDelClima(clima),
@@ -138,9 +168,8 @@ class _Planta3DCardState extends State<Planta3DCard> {
     );
   }
 
-  /// Selector de escenario (solo en modo demo): permite mostrar cómo reacciona
-  /// la planta al sol, la lluvia, la tormenta, la nieve o la noche sin esperar
-  /// a que el clima real acompañe.
+  /// Selector de escenario (solo demo): muestra cómo reacciona la planta al
+  /// sol, la lluvia, la tormenta, la nieve o la noche.
   Widget _selectorEscenario() {
     final opciones = <(String, CondicionClima?, bool)>[
       ('Real', null, false),
@@ -189,6 +218,148 @@ class _Planta3DCardState extends State<Planta3DCard> {
           ),
         ),
       ),
+    );
+  }
+
+  /// Slider de crecimiento (solo demo): mueve la etapa del modelo 3D en vivo.
+  Widget _sliderEtapa(Planta3DSpec spec) {
+    final valor = (_etapaDemo ?? spec.etapaCrecimiento).clamp(0.15, 1.0);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 10, 0),
+      child: Row(
+        children: [
+          const Icon(Icons.trending_up_rounded, size: 16, color: kPrimaryColor),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Slider(
+              value: valor,
+              min: 0.15,
+              max: 1.0,
+              activeColor: kPrimaryColor,
+              label: '${(valor * 100).round()} %',
+              onChanged: (v) => setState(() => _etapaDemo = v),
+            ),
+          ),
+          SizedBox(
+            width: 38,
+            child: Text(
+              '${(valor * 100).round()}%',
+              textAlign: TextAlign.end,
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: kPrimaryColor,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Ajustes manuales de la simulación (solo demo): temperatura, viento y riego.
+  Widget _ajustesSimulacion(Clima? clima) {
+    final temperatura = (_temperaturaDemo ?? clima?.temperaturaC ?? 22).clamp(
+      -5.0,
+      45.0,
+    );
+    final viento = (_vientoDemo ?? clima?.vientoKmh ?? 8).clamp(0.0, 60.0);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 12, 0),
+      child: Column(
+        children: [
+          _filaSlider(
+            icono: Icons.thermostat_rounded,
+            etiqueta: '${temperatura.round()} °C',
+            valor: temperatura.toDouble(),
+            min: -5,
+            max: 45,
+            onChanged: (v) => setState(() => _temperaturaDemo = v),
+          ),
+          _filaSlider(
+            icono: Icons.air_rounded,
+            etiqueta: '${viento.round()} km/h',
+            valor: viento.toDouble(),
+            min: 0,
+            max: 60,
+            onChanged: (v) => setState(() => _vientoDemo = v),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: InkWell(
+              onTap: _regar,
+              borderRadius: BorderRadius.circular(20),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: _regando ? kPrimaryColor : Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.water_drop_rounded,
+                      size: 16,
+                      color: _regando ? Colors.white : kPrimaryColor,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      _regando ? 'Regando...' : 'Regar',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: _regando ? Colors.white : kPrimaryColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _filaSlider({
+    required IconData icono,
+    required String etiqueta,
+    required double valor,
+    required double min,
+    required double max,
+    required ValueChanged<double> onChanged,
+  }) {
+    return Row(
+      children: [
+        Icon(icono, size: 15, color: kPrimaryColor),
+        Expanded(
+          child: Slider(
+            value: valor,
+            min: min,
+            max: max,
+            activeColor: kPrimaryColor,
+            onChanged: onChanged,
+          ),
+        ),
+        SizedBox(
+          width: 62,
+          child: Text(
+            etiqueta,
+            textAlign: TextAlign.end,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: kPrimaryColor,
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -296,6 +467,12 @@ class _Planta3DCardState extends State<Planta3DCard> {
       return 'Modelo generado con primitivas a partir de la planta '
           'identificada. Sin clima no hay lluvia ni viento.';
     }
+    if (clima.temperaturaC <= 3) {
+      return 'Hace frío: la planta frena su crecimiento y casi no se mueve.';
+    }
+    if (clima.temperaturaC >= 35) {
+      return 'Mucho calor: la planta pierde agua y sus hojas se doblan.';
+    }
     if (clima.esDeNoche) {
       return 'De noche la planta descansa: la luz baja y se mece muy poco.';
     }
@@ -316,45 +493,5 @@ class _Planta3DCardState extends State<Planta3DCard> {
       CondicionClima.nieve =>
         'Nieve: copos lentos, luz fría y la planta casi no se mueve.',
     };
-  }
-
-  /// Slider de crecimiento (solo demo): mueve la etapa del modelo 3D en vivo.
-  ///
-  /// Es la forma de mostrar "cómo crece a lo largo del tiempo" con una planta
-  /// recién escaneada, sin esperar días reales.
-  Widget _sliderEtapa(Planta3DSpec spec) {
-    final valor = (_etapaDemo ?? spec.etapaCrecimiento).clamp(0.15, 1.0);
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 10, 0),
-      child: Row(
-        children: [
-          const Icon(Icons.trending_up_rounded, size: 16, color: kPrimaryColor),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Slider(
-              value: valor,
-              min: 0.15,
-              max: 1.0,
-              activeColor: kPrimaryColor,
-              label: '${(valor * 100).round()} %',
-              onChanged: (v) => setState(() => _etapaDemo = v),
-            ),
-          ),
-          SizedBox(
-            width: 38,
-            child: Text(
-              '${(valor * 100).round()}%',
-              textAlign: TextAlign.end,
-              style: const TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                color: kPrimaryColor,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }

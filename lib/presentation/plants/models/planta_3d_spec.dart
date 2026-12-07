@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' show Color;
 
 import 'package:cultiva_plus/data/models/plant_identification.dart';
+import 'package:cultiva_plus/presentation/plants/models/perfil_cultivo.dart';
 
 /// Porte (forma general) de la planta: decide cómo se arma en 3D.
 enum PortePlanta {
@@ -36,12 +37,16 @@ class Planta3DSpec {
     required this.colorHoja,
     required this.colorFlor,
     this.etapaCrecimiento = 0.85,
+    this.perfil = PerfilCultivo.generico,
   });
 
   /// Nombre con el que se eligió el modelo (para logs y tests).
   final String nombre;
 
   final PortePlanta porte;
+
+  /// Forma de crecimiento del tipo de cultivo (cereal, hoja verde, árbol...).
+  final PerfilCultivo perfil;
 
   /// Altura del tallo, en unidades de escena (≈ metros).
   final double altura;
@@ -88,12 +93,21 @@ class Planta3DSpec {
       semilla: semilla,
     );
 
+    final perfil = PerfilCultivo.para(
+      nombre,
+      familia: detalle?.familia ?? mejor?.familia,
+      porte: porte.name,
+    );
+
     final (minAltura, maxAltura) = switch (porte) {
       PortePlanta.herbacea => (0.55, 1.05),
       PortePlanta.arbustiva => (0.95, 1.55),
       PortePlanta.arborea => (1.45, 2.10),
     };
-    final altura = _entre(azar, minAltura, maxAltura) * etapaCrecimiento;
+    final altura =
+        _entre(azar, minAltura, maxAltura) *
+        etapaCrecimiento *
+        perfil.alturaRelativa;
 
     final (minHojas, maxHojas) = switch (porte) {
       PortePlanta.herbacea => (4, 7),
@@ -121,6 +135,7 @@ class Planta3DSpec {
     return Planta3DSpec(
       nombre: nombre,
       porte: porte,
+      perfil: perfil,
       altura: altura,
       numeroHojas: hojas,
       numeroFlores: flores,
@@ -137,6 +152,7 @@ class Planta3DSpec {
     return Planta3DSpec(
       nombre: nombre,
       porte: porte,
+      perfil: perfil,
       altura: altura / etapaCrecimiento * etapa,
       numeroHojas: numeroHojas,
       numeroFlores: numeroFlores,
@@ -147,6 +163,15 @@ class Planta3DSpec {
     );
   }
 
+  /// Hojas que se dibujan según la etapa: al inicio pocas, al final todas.
+  ///
+  /// Así el crecimiento se **ve**: un brote no puede tener 14 hojas.
+  int get hojasVisibles {
+    if (numeroHojas <= 2) return numeroHojas;
+    final proporcion = 0.35 + 0.65 * etapaCrecimiento.clamp(0.0, 1.0);
+    return (numeroHojas * proporcion).round().clamp(2, numeroHojas);
+  }
+
   /// Serializa la spec para poder guardarla junto al cultivo.
   ///
   /// Se guarda completa (no se recalcula al leer) para que la planta del
@@ -154,6 +179,7 @@ class Planta3DSpec {
   Map<String, dynamic> toJson() => {
     'nombre': nombre,
     'porte': porte.name,
+    'perfil': perfil.name,
     'altura': altura,
     'numeroHojas': numeroHojas,
     'numeroFlores': numeroFlores,
@@ -169,6 +195,10 @@ class Planta3DSpec {
       porte: PortePlanta.values.firstWhere(
         (p) => p.name == json['porte'],
         orElse: () => PortePlanta.herbacea,
+      ),
+      perfil: PerfilCultivo.values.firstWhere(
+        (p) => p.name == json['perfil'],
+        orElse: () => PerfilCultivo.generico,
       ),
       altura: (json['altura'] as num?)?.toDouble() ?? 0.8,
       numeroHojas: (json['numeroHojas'] as num?)?.toInt() ?? 5,

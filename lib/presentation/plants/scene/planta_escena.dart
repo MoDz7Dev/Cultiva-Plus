@@ -15,7 +15,11 @@ const double kBaseMaceta = 0.36;
 /// runtime a partir de [spec], así que sirve para cualquier especie que
 /// devuelva la API. El [clima] cambia tres cosas: la luz (en la vista), el
 /// balanceo por viento y las partículas de lluvia/nieve.
-List<Widget> nodosDePlanta(Planta3DSpec spec, {Clima? clima}) {
+List<Widget> nodosDePlanta(
+  Planta3DSpec spec, {
+  Clima? clima,
+  bool regando = false,
+}) {
   final materialMaceta = _pbr(const Color(0xFFB5623C), rough: 0.92);
   final materialTierra = _pbr(const Color(0xFF4A3728), rough: 1.0);
   final materialTallo = _pbr(spec.colorTallo, rough: 0.85);
@@ -23,6 +27,9 @@ List<Widget> nodosDePlanta(Planta3DSpec spec, {Clima? clima}) {
   final materialFlor = UnlitMaterial()..baseColorFactor = _rgba(spec.colorFlor);
 
   final alto = spec.altura;
+
+  // La forma la decide el perfil del cultivo (cereal, hoja verde, árbol...).
+  final perfil = spec.perfil;
 
   // Geometrías compartidas: se crean UNA vez y las reusan todos los nodos
   // (misma identidad => un solo buffer en GPU).
@@ -84,8 +91,8 @@ List<Widget> nodosDePlanta(Planta3DSpec spec, {Clima? clima}) {
           children: [
             SceneMesh(
               geometry: CylinderGeometry(
-                bottomRadius: 0.05,
-                topRadius: 0.024,
+                bottomRadius: 0.05 * perfil.grosorTallo,
+                topRadius: 0.024 * perfil.grosorTallo,
                 height: alto,
                 radialSegments: 14,
               ),
@@ -109,6 +116,7 @@ List<Widget> nodosDePlanta(Planta3DSpec spec, {Clima? clima}) {
     ),
 
     ..._particulasDelClima(clima),
+    if (regando) ..._gotasDeRiego(),
   ];
 }
 
@@ -120,11 +128,14 @@ List<Widget> _hojas({
   required Material material,
 }) {
   final hojas = <Widget>[];
-  for (var i = 0; i < spec.numeroHojas; i++) {
-    final avance = spec.numeroHojas == 1 ? 0.5 : i / (spec.numeroHojas - 1);
+  final perfil = spec.perfil;
+  final total = spec.hojasVisibles;
+
+  for (var i = 0; i < total; i++) {
+    final avance = total == 1 ? 0.5 : i / (total - 1);
     final angulo = i * 2.399963229728653; // 137.5°: el reparto de las plantas
     final altura = 0.10 + avance * (alto * 0.90);
-    final radio = 0.16 + 0.06 * math.sin(i * 1.7);
+    final radio = (0.16 + 0.06 * math.sin(i * 1.7)) * perfil.dispersion;
 
     hojas.add(
       SceneNode(
@@ -136,11 +147,14 @@ List<Widget> _hojas({
         // Giro (Y) para orientar la hoja hacia afuera...
         rotation: vm.Quaternion.axisAngle(vm.Vector3(0, 1, 0), -angulo),
         children: [
-          // ...e inclinación (Z) para que apunte hacia arriba.
+          // ...e inclinación (Z) según el perfil (cereal colgante vs hoja verde).
           SceneNode(
-            rotation: vm.Quaternion.axisAngle(vm.Vector3(0, 0, 1), 0.45),
-            // Esfera "aplastada" = hoja simple.
-            scale: vm.Vector3(1.0, 0.22, 0.55),
+            rotation: vm.Quaternion.axisAngle(
+              vm.Vector3(0, 0, 1),
+              perfil.anguloHoja,
+            ),
+            // Esfera "aplastada" = hoja, con ancho/largo del perfil.
+            scale: vm.Vector3(perfil.anchoHoja, 0.22, perfil.largoHoja),
             children: [SceneMesh(geometry: geometria, material: material)],
           ),
         ],
@@ -214,6 +228,37 @@ List<Widget> _particulasDelClima(Clima? clima) {
             velocidad: esNieve ? 0.30 : 1.50 + azar.nextDouble() * 0.60,
             alturaMaxima: 2.40,
             alturaMinima: 0.02,
+            fase: azar.nextDouble() * math.pi * 2,
+          ),
+        ],
+        children: [SceneMesh(geometry: geometria, material: material)],
+      ),
+  ];
+}
+
+/// Gotas del riego: pocas, rápidas y cayendo sobre la maceta.
+///
+/// Se muestran mientras el usuario mantiene el riego activo (unos segundos),
+/// así el gesto de "regar" se ve en la escena.
+List<Widget> _gotasDeRiego() {
+  final material = UnlitMaterial()
+    ..baseColorFactor = vm.Vector4(0.45, 0.75, 1.0, 1.0);
+  final geometria = SphereGeometry(radius: 0.016, segments: 6, rings: 4);
+  final azar = math.Random(21);
+
+  return [
+    for (var i = 0; i < 18; i++)
+      SceneNode(
+        position: vm.Vector3(
+          (azar.nextDouble() - 0.5) * 0.55,
+          0.9 + azar.nextDouble() * 0.9,
+          (azar.nextDouble() - 0.5) * 0.55,
+        ),
+        components: [
+          ComponenteCaida(
+            velocidad: 2.4 + azar.nextDouble() * 0.8,
+            alturaMaxima: 1.8,
+            alturaMinima: kBaseMaceta,
             fase: azar.nextDouble() * math.pi * 2,
           ),
         ],

@@ -88,6 +88,14 @@ class _MiJardinScreenState extends State<MiJardinScreen> {
     _avisar('${cultivo.nombreComun} se quitó del jardín.');
   }
 
+  /// Registra un riego: guarda la fecha y sube el contador.
+  Future<void> _regar(Cultivo cultivo) async {
+    await _repo.guardar(cultivo.conRiego(DateTime.now()));
+    await _cargar();
+    if (!mounted) return;
+    _avisar('${cultivo.nombreComun} regada.');
+  }
+
   /// Carga 3 cultivos de ejemplo con edades distintas.
   ///
   /// Red de seguridad para la exposición: funciona sin backend y sin internet.
@@ -186,6 +194,7 @@ class _MiJardinScreenState extends State<MiJardinScreen> {
             onEliminar: () => _eliminar(cultivo),
             // En modo demo se puede adelantar el tiempo para verlo crecer.
             onSimular: kModoDemo ? () => _simular(cultivo, 30) : null,
+            onRegar: () => _regar(cultivo),
           );
         },
       ),
