@@ -106,6 +106,7 @@ class MotorCrecimiento {
     required Cultivo cultivo,
     List<ClimaDiario> dias = const [],
     DateTime? hoy,
+    double eficienciaRiego = 1.0,
   }) {
     final ahora = hoy ?? DateTime.now();
     final diaSiembra = DateTime(
@@ -142,6 +143,7 @@ class MotorCrecimiento {
       cultivo: cultivo,
       dias: dias,
       hoy: ahora,
+      eficienciaRiego: eficienciaRiego,
     );
 
     // El estrés hídrico frena el avance: con sequía total crece hasta 45 % más

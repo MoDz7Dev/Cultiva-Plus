@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:cultiva_plus/config/theme/app_colors.dart';
 import 'package:cultiva_plus/data/models/clima.dart';
 import 'package:cultiva_plus/data/models/clima_diario.dart';
@@ -7,6 +9,7 @@ import 'package:cultiva_plus/data/services/alertas.dart';
 import 'package:cultiva_plus/data/services/analisis_foto.dart';
 import 'package:cultiva_plus/data/services/balance_hidrico.dart';
 import 'package:cultiva_plus/data/services/cultivo_repositorio.dart';
+import 'package:cultiva_plus/data/services/manejo_cultivo.dart';
 import 'package:cultiva_plus/data/services/motor_crecimiento.dart';
 import 'package:cultiva_plus/data/services/simulacion_campo.dart';
 import 'package:cultiva_plus/presentation/garden/widgets/grafico_salud.dart';
@@ -54,9 +57,93 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
   double _distanciaM = 0.45;
   double _surcoM = 0.75;
 
-  void _recalcular() {
-    _progreso = MotorCrecimiento.calcular(cultivo: _cultivo, dias: widget.dias);
+  /// Clima simulado: escenario, noche, temperatura y viento.
+  CondicionClima? _escenario;
+  bool _forzarNoche = false;
+  double? _temperaturaDemo;
+  double? _vientoDemo;
+
+  /// Método de riego con el que se maneja la parcela.
+  MetodoRiego _riego = MetodoRiego.goteo;
+
+  /// Clima que se usa para la escena y las alertas.
+  Clima? get _climaEfectivo {
+    final base = widget.clima;
+    final hayAjustes =
+        _escenario != null ||
+        _forzarNoche ||
+        _temperaturaDemo != null ||
+        _vientoDemo != null;
+    if (!hayAjustes) return base;
+
+    return Clima(
+      condicion: _escenario ?? base?.condicion ?? CondicionClima.despejado,
+      temperaturaC: _temperaturaDemo ?? base?.temperaturaC ?? 22,
+      vientoKmh:
+          _vientoDemo ??
+          (_escenario == CondicionClima.tormenta ? 38 : (base?.vientoKmh ?? 8)),
+      humedad: _humedadSimulada,
+      esDeNoche: _forzarNoche,
+      lugar: base?.lugar,
+    );
   }
+
+  /// Humedad estimada según el escenario (lluvia = más húmedo).
+  double get _humedadSimulada => switch (_escenario) {
+    CondicionClima.lluvia || CondicionClima.llovizna => 85,
+    CondicionClima.tormenta => 92,
+    CondicionClima.niebla => 88,
+    CondicionClima.despejado => 45,
+    _ => 65,
+  };
+
+  /// Temperatura de hoy: la del slider o la del clima real.
+  double get _temperaturaActual {
+    final base = widget.dias.isNotEmpty ? widget.dias.last.mediaC : 22.0;
+    return _temperaturaDemo ?? base;
+  }
+
+  /// Días de clima + el "hoy" simulado, para que el clima elegido mueva
+  /// de verdad el agua y el crecimiento.
+  List<ClimaDiario> get _diasSimulados {
+    final base = [...widget.dias];
+    final temperatura = _temperaturaActual;
+
+    final lluvia = switch (_escenario) {
+      CondicionClima.llovizna => 8.0,
+      CondicionClima.lluvia => 20.0,
+      CondicionClima.tormenta => 35.0,
+      _ => 0.0,
+    };
+
+    base.add(
+      ClimaDiario(
+        fecha: DateTime.now(),
+        temperaturaMaxC: temperatura + 6,
+        temperaturaMinC: temperatura - 6,
+        lluviaMm: lluvia,
+        et0Mm: 3.5 + math.max(0, temperatura - 25) * 0.3,
+      ),
+    );
+    return base;
+  }
+
+  /// Riesgo de plaga según la humedad y la temperatura simuladas.
+  RiesgoPlaga? get _plaga => RiesgoPlaga.evaluar(
+    humedad: _humedadSimulada,
+    temperaturaC: _temperaturaActual,
+    etapa: _progreso.progreso,
+  );
+
+  void _recalcular() {
+    _progreso = MotorCrecimiento.calcular(
+      cultivo: _cultivo,
+      dias: _diasSimulados,
+      eficienciaRiego: _riego.eficiencia,
+    );
+  }
+
+  /// Recalcula tras tocar el clima o los parámetros de manejo.
 
   Future<void> _guardar() async {
     await _repo.guardar(_cultivo);
@@ -130,11 +217,34 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
       columnas: _columnas,
       distanciaM: _distanciaM,
       surcoM: _surcoM,
+      riego: _riego,
+      nutrientes: _cultivo.nutrientes,
+      plaga: _plaga,
     );
+
+    // Comparación: cómo rendiría el mismo cultivo sin ningún riego.
+    final cultivoSeco = _cultivo.sinRiegos();
+    final progresoSeco = MotorCrecimiento.calcular(
+      cultivo: cultivoSeco,
+      dias: _diasSimulados,
+      eficienciaRiego: _riego.eficiencia,
+    );
+    final campoSinRiego = SimulacionCampo.calcular(
+      cultivo: cultivoSeco,
+      progreso: progresoSeco,
+      filas: _filas,
+      columnas: _columnas,
+      distanciaM: _distanciaM,
+      surcoM: _surcoM,
+      riego: _riego,
+      nutrientes: _cultivo.nutrientes,
+      plaga: _plaga,
+    );
+
     final alertas = Alertas.evaluar(
       hidrico: _hidrico,
-      clima: widget.clima,
-      dias: widget.dias,
+      clima: _climaEfectivo,
+      dias: _diasSimulados,
     );
     final bottom = MediaQuery.paddingOf(context).bottom;
 
@@ -185,9 +295,13 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
           const SizedBox(height: 14),
           _estado(),
           const SizedBox(height: 18),
+          _climaSimulado(),
+          const SizedBox(height: 14),
           _parametros(),
           const SizedBox(height: 10),
           _parcela(campo),
+          const SizedBox(height: 10),
+          _comparacion(campo, campoSinRiego),
           const SizedBox(height: 18),
           _salud(),
           const SizedBox(height: 18),
@@ -222,10 +336,19 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
             _chip(Icons.percent_rounded, '${_progreso.porcentaje} % del ciclo'),
             if (_cultivo.riegos > 0)
               _chip(Icons.water_drop_rounded, '${_cultivo.riegos} riegos'),
+            _chip(Icons.event_available_rounded, _cosecha),
           ],
         ),
       ],
     );
+  }
+
+  /// Fecha estimada de cosecha a partir de los días que faltan.
+  String get _cosecha {
+    final dias = _progreso.diasRestantes;
+    if (dias == null) return 'Ciclo completo';
+    final fecha = DateTime.now().add(Duration(days: dias));
+    return 'Cosecha ~${fecha.day}/${fecha.month}';
   }
 
   Widget _chip(IconData icono, String texto) {
@@ -433,6 +556,77 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
             '${(_surcoM * 100).round()} cm',
             (v) => setState(() => _surcoM = v),
           ),
+          // Método de riego: cambia cuánta agua aprovecha la planta.
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 4,
+              runSpacing: 4,
+              children: [
+                const SizedBox(
+                  width: 126,
+                  child: Text(
+                    'Método de riego',
+                    style: TextStyle(fontSize: 11, color: kSoftTextColor),
+                  ),
+                ),
+                for (final metodo in MetodoRiego.values)
+                  InkWell(
+                    onTap: () => setState(() {
+                      _riego = metodo;
+                      _recalcular();
+                    }),
+                    borderRadius: BorderRadius.circular(20),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _riego == metodo ? kPrimaryColor : kSurfaceColor,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        '${metodo.etiqueta} ${(metodo.eficiencia * 100).round()}%',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: _riego == metodo
+                              ? Colors.white
+                              : kSoftTextColor,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          // Nutrientes + abonar.
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Nutrientes ${(_cultivo.nutrientes * 100).round()} %',
+                    style: const TextStyle(fontSize: 11, color: kSoftTextColor),
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: _abonar,
+                  icon: const Icon(Icons.agriculture_outlined, size: 14),
+                  label: const Text('Abonar', style: TextStyle(fontSize: 11)),
+                  style: TextButton.styleFrom(
+                    foregroundColor: kPrimaryColor,
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size(0, 30),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -542,7 +736,7 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
         ParcelaView(
           spec: _cultivo.spec,
           plantas: campo.plantas,
-          clima: widget.clima,
+          clima: _climaEfectivo,
           alto: 300,
         ),
         const SizedBox(height: 10),
@@ -716,6 +910,176 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
     TipoEvento.medicion => Icons.eco_outlined,
     TipoEvento.nota => Icons.sticky_note_2_outlined,
   };
+
+  /// Panel de clima simulado: escenario, temperatura y viento.
+  ///
+  /// Mover esto mueve el agua del suelo, el crecimiento y las alertas.
+  Widget _climaSimulado() {
+    final temperatura = _temperaturaActual.clamp(-5.0, 45.0);
+    final viento = (_vientoDemo ?? _climaEfectivo?.vientoKmh ?? 8).clamp(
+      0.0,
+      60.0,
+    );
+
+    final opciones = <(String, CondicionClima?, bool)>[
+      ('Real', null, false),
+      ('Sol', CondicionClima.despejado, false),
+      ('Lluvia', CondicionClima.lluvia, false),
+      ('Tormenta', CondicionClima.tormenta, false),
+      ('Nieve', CondicionClima.nieve, false),
+      ('Noche', CondicionClima.despejado, true),
+    ];
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.cloud_outlined, size: 15, color: kPrimaryColor),
+              SizedBox(width: 6),
+              Text(
+                'Clima simulado',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: kTextColor,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final (etiqueta, condicion, noche) in opciones)
+                _chipClima(etiqueta, condicion, noche),
+            ],
+          ),
+          _sliderParametro(
+            'Temperatura',
+            temperatura.toDouble(),
+            -5,
+            45,
+            '${temperatura.round()} °C',
+            (v) => setState(() {
+              _temperaturaDemo = v;
+              _recalcular();
+            }),
+          ),
+          _sliderParametro(
+            'Viento',
+            viento.toDouble(),
+            0,
+            60,
+            '${viento.round()} km/h',
+            (v) => setState(() => _vientoDemo = v),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _chipClima(String etiqueta, CondicionClima? condicion, bool noche) {
+    final activo = _escenario == condicion && _forzarNoche == noche;
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: () => setState(() {
+        _escenario = condicion;
+        _forzarNoche = noche;
+        _recalcular();
+      }),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: activo ? kPrimaryColor : kSurfaceColor,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Text(
+          etiqueta,
+          style: TextStyle(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w600,
+            color: activo ? Colors.white : kSoftTextColor,
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Comparación del rendimiento con riego vs sin riego.
+  Widget _comparacion(ResultadoCampo conRiego, ResultadoCampo sinRiego) {
+    final diferencia = sinRiego.rendimientoKg <= 0
+        ? 0.0
+        : (conRiego.rendimientoKg / sinRiego.rendimientoKg - 1) * 100;
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(
+                Icons.compare_arrows_rounded,
+                size: 15,
+                color: kPrimaryColor,
+              ),
+              SizedBox(width: 6),
+              Text(
+                'Con riego vs sin riego',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: kTextColor,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: _metrica('Con riego', _kg(conRiego.rendimientoKg)),
+              ),
+              Expanded(
+                child: _metrica('Sin riego', _kg(sinRiego.rendimientoKg)),
+              ),
+              Expanded(
+                child: _metrica(
+                  'Diferencia',
+                  '${diferencia >= 0 ? '+' : ''}${diferencia.toStringAsFixed(0)} %',
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Aplica abono: sube nutrientes y deja el evento en el historial.
+  Future<void> _abonar() async {
+    setState(() {
+      _cultivo = _cultivo.conAbono(DateTime.now());
+      _recalcular();
+    });
+    await _guardar();
+    if (!mounted) return;
+    _avisar(
+      'Abono aplicado. Nutrientes: ${(_cultivo.nutrientes * 100).round()} %.',
+    );
+  }
 
   /// kg con decimales según el tamaño (así no se lee "0.0 kg").
   String _kg(double kg) {

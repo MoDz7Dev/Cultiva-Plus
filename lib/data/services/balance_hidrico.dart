@@ -61,6 +61,7 @@ class BalanceHidrico {
     required Cultivo cultivo,
     List<ClimaDiario> dias = const [],
     DateTime? hoy,
+    double eficienciaRiego = 1.0,
   }) {
     final ahora = hoy ?? DateTime.now();
     final desde = _soloFecha(cultivo.fechaSiembra);
@@ -84,7 +85,12 @@ class BalanceHidrico {
     }
 
     // Los riegos del usuario (se aplican al final como aproximación).
-    mm = (mm + cultivo.riegos * riegoMm).clamp(0, capacidadMm);
+    // La eficiencia del método descuenta lo que se pierde (escurrimiento,
+    // evaporación): con gravedad llega menos de la mitad.
+    mm = (mm + cultivo.riegos * riegoMm * eficienciaRiego).clamp(
+      0,
+      capacidadMm,
+    );
 
     final fraccion = mm / capacidadMm;
 
