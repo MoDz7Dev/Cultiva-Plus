@@ -363,9 +363,13 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
                 ),
               ),
             ),
-            Text(
-              detalle,
-              style: const TextStyle(fontSize: 11, color: kSoftTextColor),
+            Flexible(
+              child: Text(
+                detalle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11, color: kSoftTextColor),
+              ),
             ),
           ],
         ),
@@ -560,10 +564,7 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
                     ),
                   ),
                   Expanded(
-                    child: _metrica(
-                      'Rendimiento',
-                      '${campo.rendimientoKg.toStringAsFixed(1)} kg',
-                    ),
+                    child: _metrica('Rendimiento', _kg(campo.rendimientoKg)),
                   ),
                 ],
               ),
@@ -578,7 +579,7 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      'Equivale a ${campo.rendimientoTonHa.toStringAsFixed(2)} '
+                      'Equivale a ${_toneladas(campo.rendimientoTonHa)} '
                       't/ha con esta etapa y salud.',
                       style: const TextStyle(
                         fontSize: 11.5,
@@ -715,6 +716,18 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
     TipoEvento.medicion => Icons.eco_outlined,
     TipoEvento.nota => Icons.sticky_note_2_outlined,
   };
+
+  /// kg con decimales según el tamaño (así no se lee "0.0 kg").
+  String _kg(double kg) {
+    if (kg >= 100) return '${kg.toStringAsFixed(0)} kg';
+    if (kg >= 10) return '${kg.toStringAsFixed(1)} kg';
+    return '${kg.toStringAsFixed(2)} kg';
+  }
+
+  /// t/ha con 3 decimales cuando el valor es chico.
+  String _toneladas(double toneladas) => toneladas >= 0.1
+      ? toneladas.toStringAsFixed(2)
+      : toneladas.toStringAsFixed(3);
 
   String _fecha(DateTime fecha) {
     final dia = fecha.day.toString().padLeft(2, '0');

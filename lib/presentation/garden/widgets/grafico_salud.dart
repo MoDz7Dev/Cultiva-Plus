@@ -31,9 +31,13 @@ class GraficoSalud extends StatelessWidget {
         children: [
           Icon(Icons.circle, size: 8, color: _color(salud)),
           const SizedBox(width: 6),
-          Text(
-            'Última medición: $salud/100 · medí otra vez para ver la tendencia',
-            style: const TextStyle(fontSize: 11.5, color: kSoftTextColor),
+          Expanded(
+            child: Text(
+              '$salud/100 · medí otra vez para ver la tendencia',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 11.5, color: kSoftTextColor),
+            ),
           ),
         ],
       );
