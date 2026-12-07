@@ -10,6 +10,36 @@ from ..services import plantnet
 
 router = APIRouter(tags=["identificación"])
 
+# Tipos que el cliente puede mandar cuando no sabe el formato real.
+_TIPOS_NEUTROS = {"", "application/octet-stream", "binary/octet-stream"}
+
+# Firmas de archivo (magic numbers) de los formatos que acepta Pl@ntNet.
+_FIRMAS = (
+    (b"\xff\xd8\xff", "jpeg"),
+    (b"\x89PNG\r\n\x1a\n", "png"),
+    (b"GIF87a", "gif"),
+    (b"GIF89a", "gif"),
+    (b"BM", "bmp"),
+)
+
+
+def _formato_real(datos: bytes) -> str | None:
+    """Detecta el formato por el contenido, no por el content-type del cliente."""
+    for firma, nombre in _FIRMAS:
+        if datos.startswith(firma):
+            return nombre
+    if datos[:4] == b"RIFF" and datos[8:12] == b"WEBP":
+        return "webp"
+    if datos[4:8] == b"ftyp" and datos[8:12] in {
+        b"heic",
+        b"heix",
+        b"hevc",
+        b"mif1",
+        b"msf1",
+    }:
+        return "heic"
+    return None
+
 
 @router.post("/identify", response_model=IdentificacionRespuesta)
 async def identificar(
@@ -28,16 +58,24 @@ async def identificar(
     """Recibe una imagen y devuelve las especies más probables."""
     settings = get_settings()
 
-    tipo = (image.content_type or "").lower()
-    if tipo and not tipo.startswith("image/"):
-        raise HTTPException(
-            status_code=400,
-            detail="El archivo debe ser una imagen (jpg, png, webp...).",
-        )
-
     contenido = await image.read()
     if not contenido:
         raise HTTPException(status_code=400, detail="La imagen está vacía.")
+
+    # 1) El content-type es sólo una pista: muchos clientes (Flutter, curl,
+    #    navegadores) mandan application/octet-stream aunque sea un JPG.
+    tipo = (image.content_type or "").lower()
+
+    # 2) Manda el contenido: si los bytes son de una imagen, pasa.
+    formato = _formato_real(contenido)
+    if formato is None and not tipo.startswith("image/"):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "El archivo no parece una imagen válida (jpg, png, webp...). "
+                f"Se recibió: {tipo or 'sin tipo'}."
+            ),
+        )
 
     limite = settings.max_upload_mb * 1024 * 1024
     if len(contenido) > limite:
@@ -48,9 +86,9 @@ async def identificar(
 
     resultado = await plantnet.identificar_planta(
         imagen=contenido,
-        nombre_archivo=image.filename or "planta.jpg",
+        nombre_archivo=image.filename or f"planta.{formato or 'jpg'}",
         organo=organ,
-        tipo_contenido=tipo or "image/jpeg",
+        tipo_contenido=tipo if tipo.startswith("image/") else f"image/{formato or 'jpeg'}",
         idioma=lang,
         proyecto=project,
     )

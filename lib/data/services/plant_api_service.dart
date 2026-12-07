@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:cultiva_plus/config/api_config.dart';
 import 'package:cultiva_plus/data/models/plant_identification.dart';
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart' show MediaType;
 
 /// Error de negocio del backend, con un mensaje ya listo para el usuario.
 class PlantApiException implements Exception {
@@ -146,7 +147,15 @@ class PlantApiService {
     final base = await _baseUrlParaPeticion();
     final peticion = http.MultipartRequest('POST', Uri.parse('$base/identify'))
       ..fields['organ'] = organo
-      ..files.add(await http.MultipartFile.fromPath('image', foto.path));
+      ..files.add(
+        await http.MultipartFile.fromPath(
+          'image',
+          foto.path,
+          // Sin esto, `http` manda "application/octet-stream" y el backend
+          // rechaza la foto con "El archivo debe ser una imagen".
+          contentType: _tipoDeImagen(foto.path),
+        ),
+      );
 
     try {
       final respuesta = await http.Response.fromStream(
@@ -243,3 +252,21 @@ class PlantApiService {
   /// Libera el cliente HTTP.
   void dispose() => _cliente.close();
 }
+
+/// Tipo MIME de la foto según su extensión.
+///
+/// `MultipartFile.fromPath` NO lo deduce: si no se lo pasamos, manda
+/// `application/octet-stream` y el backend la rechaza como "no es una imagen".
+MediaType _tipoDeImagen(String ruta) {
+  final extension = ruta.toLowerCase().split('.').last;
+
+  return switch (extension) {
+    'png' => MediaType('image', 'png'),
+    'webp' => MediaType('image', 'webp'),
+    'heic' || 'heif' => MediaType('image', 'heic'),
+    'gif' => MediaType('image', 'gif'),
+    'bmp' => MediaType('image', 'bmp'),
+    _ => MediaType('image', 'jpeg'),
+  };
+}
+
