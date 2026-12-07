@@ -164,21 +164,48 @@ class MotorCrecimiento {
   }
 
   /// Temperatura base (por debajo de ella la planta no crece).
+  ///
+  /// Valores de referencia de extensión agraria (FAO / manuales de cultivo).
+  /// El orden importa: se busca por subcadena, así que las claves más
+  /// específicas ('papaya') van antes de las que las contienen ('papa').
   static double _tBase(Cultivo cultivo) {
     final nombre = cultivo.nombreComun.toLowerCase();
     const porCultivo = {
+      // Específicas primero (evitan que 'papa' se coma 'papaya').
+      'papaya': 15.0,
+      'cana de azucar': 18.0,
+      'caña de azucar': 18.0,
+      'caña': 18.0,
+      'platano': 14.0,
+      'plátano': 14.0,
+      'banano': 14.0,
+      'banana': 14.0,
+      'coco': 14.0,
+      // Cereales y raíces
       'maiz': 10.0,
       'maíz': 10.0,
       'trigo': 4.0,
+      'cebada': 5.0,
+      'avena': 5.0,
+      'sorgo': 10.0,
       'arroz': 12.0,
       'papa': 7.0,
       'yuca': 15.0,
+      'lechuga': 4.0,
+      // Hortalizas y frutales
       'tomate': 10.0,
       'cafe': 12.0,
       'café': 12.0,
       'cacao': 15.0,
       'uva': 10.0,
       'mango': 15.0,
+      'aguacate': 10.0,
+      'naranja': 13.0,
+      'mandarina': 13.0,
+      'pomelo': 13.0,
+      'limón': 13.0,
+      'limon': 13.0,
+      'citrus': 13.0,
     };
     for (final entrada in porCultivo.entries) {
       if (nombre.contains(entrada.key)) return entrada.value;
@@ -187,22 +214,47 @@ class MotorCrecimiento {
   }
 
   /// Grados día que necesita el ciclo completo (valores de referencia).
+  ///
+  /// Para perennes (cítricos, café, aguacate) el "ciclo" es **hasta la primera
+  /// cosecha**, no la vida de la planta: así el porcentaje sigue siendo útil.
   static double _gddCiclo(Cultivo cultivo) {
     final nombre = cultivo.nombreComun.toLowerCase();
     const porCultivo = {
+      // Específicas primero (evitan que 'papa' se coma 'papaya').
+      'papaya': 3000.0,
+      'cana de azucar': 4800.0,
+      'caña de azucar': 4800.0,
+      'caña': 4800.0,
+      'platano': 2000.0,
+      'plátano': 2000.0,
+      'banano': 2000.0,
+      'banana': 2000.0,
+      'coco': 2400.0,
+      // Ciclos cortos
       'lechuga': 800.0,
       'papa': 1100.0,
-      'trigo': 1600.0,
       'tomate': 1300.0,
+      'frijol': 1300.0,
+      'trigo': 1600.0,
+      'cebada': 1500.0,
+      'avena': 1600.0,
       'maiz': 1700.0,
       'maíz': 1700.0,
+      'sorgo': 1800.0,
       'arroz': 1800.0,
-      'frijol': 1300.0,
+      // Ciclos largos
       'yuca': 2600.0,
       'cafe': 2800.0,
       'café': 2800.0,
       'cacao': 3000.0,
       'mango': 3200.0,
+      'aguacate': 3600.0,
+      'naranja': 2200.0,
+      'mandarina': 2000.0,
+      'pomelo': 2300.0,
+      'limón': 2200.0,
+      'limon': 2200.0,
+      'citrus': 2200.0,
     };
     for (final entrada in porCultivo.entries) {
       if (nombre.contains(entrada.key)) return entrada.value;

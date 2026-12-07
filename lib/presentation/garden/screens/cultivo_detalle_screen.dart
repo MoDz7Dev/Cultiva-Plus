@@ -67,6 +67,28 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
   /// Método de riego con el que se maneja la parcela.
   MetodoRiego _riego = MetodoRiego.goteo;
 
+  /// Fecha del recordatorio de riego programado (null si no hay).
+  DateTime? _recordatorio;
+
+  /// Id estable de las notificaciones de este cultivo.
+  int get _idRecordatorio =>
+      NotificacionesService.idDe(_cultivo.id, base: 5000);
+
+  @override
+  void initState() {
+    super.initState();
+    _leerRecordatorio();
+  }
+
+  /// Recupera el recordatorio guardado (el plugin ya lo tiene en el sistema).
+  Future<void> _leerRecordatorio() async {
+    final fecha = await NotificacionesService.instancia.recordatorioProgramado(
+      _idRecordatorio,
+    );
+    if (!mounted) return;
+    setState(() => _recordatorio = fecha);
+  }
+
   /// Clima que se usa para la escena y las alertas.
   Clima? get _climaEfectivo {
     final base = widget.clima;
@@ -164,8 +186,75 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
       _recalcular();
     });
     await _guardar();
+
+    // Ya está regada: el recordatorio de riego deja de tener sentido.
+    if (_recordatorio != null) {
+      await NotificacionesService.instancia.cancelarRecordatorio(
+        _idRecordatorio,
+      );
+      if (mounted) setState(() => _recordatorio = null);
+    }
+
     if (!mounted) return;
     _avisar('${_cultivo.nombreComun} regada.');
+  }
+
+  /// Programa (o quita) el recordatorio de riego: próxima 7 de la mañana.
+  Future<void> _alternarRecordatorio() async {
+    final avisos = NotificacionesService.instancia;
+
+    if (_recordatorio != null) {
+      await avisos.cancelarRecordatorio(_idRecordatorio);
+      if (!mounted) return;
+      setState(() => _recordatorio = null);
+      _avisar('Recordatorio de riego cancelado.');
+      return;
+    }
+
+    if (!avisos.permitidas) {
+      final ok = await avisos.activar();
+      if (!mounted) return;
+      if (!ok) {
+        _avisar('No se pudieron activar los avisos. Revisá los permisos.');
+        return;
+      }
+    }
+
+    final cuando = NotificacionesService.proximaManana(DateTime.now());
+    final programado = await avisos.programarRecordatorio(
+      id: _idRecordatorio,
+      titulo: 'Hora de regar · ${_cultivo.nombreComun}',
+      cuerpo:
+          'El suelo está al ${_progreso.porcentajeAgua} %. Revisá y regá si '
+          'hace falta.',
+      cuando: cuando,
+    );
+    if (!mounted) return;
+
+    if (!programado) {
+      _avisar('No se pudo programar el recordatorio.');
+      return;
+    }
+
+    setState(() => _recordatorio = cuando);
+    _avisar(
+      'Te recuerdo regar ${_diaCorto(cuando)} a las '
+      '${NotificacionesService.horaRecordatorio}:00.',
+    );
+  }
+
+  /// "hoy" / "mañana" / "12/6" para los mensajes del recordatorio.
+  String _diaCorto(DateTime fecha) {
+    final ahora = DateTime.now();
+    final dias = DateTime(
+      fecha.year,
+      fecha.month,
+      fecha.day,
+    ).difference(DateTime(ahora.year, ahora.month, ahora.day)).inDays;
+
+    if (dias == 0) return 'hoy';
+    if (dias == 1) return 'mañana';
+    return 'el ${fecha.day}/${fecha.month}';
   }
 
   /// Alertas agronómicas del cultivo tal como se ven ahora mismo.
@@ -513,7 +602,36 @@ class _CultivoDetalleScreenState extends State<CultivoDetalleScreen> {
                 : (salud >= 45 ? kAmberColor : kErrorColor),
           ),
         ],
+        const SizedBox(height: 12),
+        _filaRecordatorio(),
       ],
+    );
+  }
+
+  /// Recordatorio de riego: se programa para la próxima 7 de la mañana y
+  /// desaparece solo cuando el cultivo se riega.
+  Widget _filaRecordatorio() {
+    final activo = _recordatorio;
+
+    return SizedBox(
+      width: double.infinity,
+      child: OutlinedButton.icon(
+        onPressed: _alternarRecordatorio,
+        icon: Icon(
+          activo == null ? Icons.alarm_add_outlined : Icons.alarm_on_outlined,
+          size: 18,
+          color: kPrimaryColor,
+        ),
+        label: Text(
+          activo == null
+              ? 'Recordarme regar'
+              : 'Aviso ${_diaCorto(activo)} a las '
+                    '${NotificacionesService.horaRecordatorio}:00 · quitar',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 12),
+        ),
+      ),
     );
   }
 

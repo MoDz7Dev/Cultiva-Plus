@@ -2,6 +2,8 @@ import 'package:cultiva_plus/data/services/alertas.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:timezone/data/latest_all.dart' as tzdata;
+import 'package:timezone/timezone.dart' as tz;
 
 /// ─── Notificaciones locales ───────────────────────────────────────────
 ///
@@ -36,11 +38,18 @@ class NotificacionesService {
   /// Tiempo mínimo entre avisos con el mismo contenido.
   static const Duration esperaEntreAvisos = Duration(hours: 12);
 
+  /// Hora a la que suena el recordatorio de riego.
+  static const int horaRecordatorio = 7;
+
+  /// Prefijo de la preferencia que guarda la fecha de cada recordatorio.
+  static const String prefRecordatorio = 'recordatorio_';
+
   final FlutterLocalNotificationsPlugin _plugin;
   final DateTime Function() _reloj;
 
   bool _inicializado = false;
   bool _permiso = false;
+  bool _zonasListas = false;
 
   /// ¿Se pudo preparar el plugin en esta plataforma?
   bool get disponible => _inicializado;
@@ -68,6 +77,7 @@ class NotificacionesService {
           macOS: darwin,
         ),
       );
+      await _prepararZonas();
       _permiso = await _permisoActual();
     } catch (error) {
       // Sin plugin (tests, plataforma no soportada): la app sigue funcionando.
@@ -148,23 +158,26 @@ class NotificacionesService {
         id: id,
         title: titulo,
         body: cuerpo,
-        notificationDetails: const NotificationDetails(
-          android: AndroidNotificationDetails(
-            canalId,
-            'Alertas del cultivo',
-            channelDescription:
-                'Heladas, calor, sequía, lluvia y viento en tus cultivos',
-            importance: Importance.max,
-            priority: Priority.high,
-          ),
-          iOS: DarwinNotificationDetails(),
-          macOS: DarwinNotificationDetails(),
-        ),
+        notificationDetails: _detalles,
       );
     } catch (error) {
       debugPrint('No se pudo mostrar la notificación: $error');
     }
   }
+
+  /// Detalles comunes de las notificaciones (canal de alertas del cultivo).
+  static const NotificationDetails _detalles = NotificationDetails(
+    android: AndroidNotificationDetails(
+      canalId,
+      'Alertas del cultivo',
+      channelDescription:
+          'Heladas, calor, sequía, lluvia y viento en tus cultivos',
+      importance: Importance.max,
+      priority: Priority.high,
+    ),
+    iOS: DarwinNotificationDetails(),
+    macOS: DarwinNotificationDetails(),
+  );
 
   /// Avisa de las alertas **críticas** de un cultivo.
   ///
@@ -210,7 +223,113 @@ class NotificacionesService {
     }
   }
 
+  // ── Recordatorios programados ────────────────────────────────────────
+
+  /// Programa un aviso para una fecha concreta (ej. "regá mañana a las 7").
+  ///
+  /// Usa el modo *inexacto* de Android a propósito: no necesita el permiso
+  /// especial de alarmas exactas y para un recordatorio de riego sobra.
+  Future<bool> programarRecordatorio({
+    required int id,
+    required String titulo,
+    required String cuerpo,
+    required DateTime cuando,
+    bool repetirDiario = false,
+  }) async {
+    if (!_permiso) return false;
+    await _prepararZonas();
+
+    try {
+      await _plugin.zonedSchedule(
+        id: id,
+        title: titulo,
+        body: cuerpo,
+        scheduledDate: tz.TZDateTime.from(cuando, tz.local),
+        notificationDetails: _detalles,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        matchDateTimeComponents: repetirDiario ? DateTimeComponents.time : null,
+      );
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('$prefRecordatorio$id', cuando.toIso8601String());
+      return true;
+    } catch (error) {
+      debugPrint('No se pudo programar el recordatorio: $error');
+      return false;
+    }
+  }
+
+  /// Cancela un recordatorio (por ejemplo, cuando el cultivo ya se regó).
+  Future<void> cancelarRecordatorio(int id) async {
+    try {
+      await _plugin.cancel(id: id);
+    } catch (_) {
+      // Sin plugin no hay nada que cancelar.
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('$prefRecordatorio$id');
+    } catch (_) {
+      // Sin prefs tampoco pasa nada.
+    }
+  }
+
+  /// Fecha del recordatorio guardado para [id], o `null` si no hay.
+  Future<DateTime?> recordatorioProgramado(int id) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final texto = prefs.getString('$prefRecordatorio$id');
+      if (texto == null) return null;
+      return DateTime.tryParse(texto);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Prepara el catálogo de zonas horarias (una sola vez).
+  Future<void> _prepararZonas() async {
+    if (_zonasListas) return;
+    _zonasListas = true;
+
+    try {
+      tzdata.initializeTimeZones();
+      tz.setLocalLocation(_zonaDelDispositivo());
+    } catch (error) {
+      debugPrint('Zonas horarias no disponibles: $error');
+    }
+  }
+
+  /// Zona del catálogo con el mismo desfase que el dispositivo.
+  ///
+  /// Evita añadir otro plugin nativo sólo para leer el nombre de la zona: al
+  /// usuario le importa que la hora sea la suya, no el nombre de la ciudad.
+  static tz.Location _zonaDelDispositivo() {
+    final desfase = DateTime.now().timeZoneOffset.inMilliseconds;
+
+    for (final zona in tz.timeZoneDatabase.locations.values) {
+      if (zona.currentTimeZone.offset.inMilliseconds == desfase) return zona;
+    }
+    return tz.UTC;
+  }
+
   // ── Helpers puros (testeables sin plugin) ────────────────────────────
+
+  /// Identificador estable y corto para las notificaciones de [clave].
+  ///
+  /// `String.hashCode` no se garantiza igual entre ejecuciones; esto sí.
+  static int idDe(String clave, {int base = 1000}) {
+    var suma = 0;
+    for (final unidad in clave.codeUnits) {
+      suma = (suma * 31 + unidad) & 0xFFFF;
+    }
+    return base + suma;
+  }
+
+  /// Próxima vez que serán las [hora]: hoy si aún no pasó, si no mañana.
+  static DateTime proximaManana(DateTime ahora, {int hora = horaRecordatorio}) {
+    final hoy = DateTime(ahora.year, ahora.month, ahora.day, hora);
+    return hoy.isAfter(ahora) ? hoy : hoy.add(const Duration(days: 1));
+  }
 
   /// Firma estable de un grupo de alertas: qué son (sólo las críticas).
   static String firmaDe(List<Alerta> alertas) {

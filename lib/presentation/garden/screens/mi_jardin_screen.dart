@@ -88,6 +88,37 @@ class _MiJardinScreenState extends State<MiJardinScreen> {
 
     // Aviso al sistema si el clima de hoy trae algo crítico (1 vez cada 12 h).
     await _avisarAlertasDelClima(dias);
+
+    // Mantiene los recordatorios de riego al día (7:00, sólo si hace falta).
+    await _programarRecordatoriosDeRiego(cultivos);
+  }
+
+  /// Deja programado un recordatorio para los cultivos sedientos y cancela el
+  /// de los que ya tienen agua. Es idempotente (el mismo id se reemplaza).
+  Future<void> _programarRecordatoriosDeRiego(List<Cultivo> cultivos) async {
+    final avisos = NotificacionesService.instancia;
+    if (!avisos.permitidas) return;
+
+    final proxima = NotificacionesService.proximaManana(DateTime.now());
+
+    for (final cultivo in cultivos) {
+      final progreso = MotorCrecimiento.calcular(cultivo: cultivo, dias: _dias);
+      final id = NotificacionesService.idDe(cultivo.id, base: 5000);
+
+      if (!progreso.necesitaRiego) {
+        await avisos.cancelarRecordatorio(id);
+        continue;
+      }
+
+      await avisos.programarRecordatorio(
+        id: id,
+        titulo: 'Hora de regar · ${cultivo.nombreComun}',
+        cuerpo:
+            'El suelo está al ${progreso.porcentajeAgua} %. Regá para no '
+            'frenar el crecimiento.',
+        cuando: proxima,
+      );
+    }
   }
 
   /// Notifica heladas, calor extremo, lluvia fuerte o viento si hay algo

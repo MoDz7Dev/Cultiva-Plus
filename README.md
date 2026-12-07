@@ -310,8 +310,13 @@ GDD del día = max(0, (Tmax + Tmin) / 2 − Tbase)
 progreso    = GDD acumulados / GDD del ciclo
 ```
 
-- `Tbase` y `GDD del ciclo` salen de una tabla por cultivo (maíz, papa, tomate,
-  café...) y, si la especie no está, se usan valores por porte.
+- `Tbase` y `GDD del ciclo` salen de una tabla por cultivo con valores de
+  referencia agronómica: cereales (maíz, trigo, cebada, avena, sorgo, arroz),
+  raíces (papa, yuca, lechuga), hortalizas (tomate, frijol), perennes (café,
+  cacao, mango, aguacate, cítricos, papaya) y tropicales (caña, plátano,
+  banano, coco). Si la especie no está, se usan valores por porte.
+- Las claves se buscan por subcadena y **las específicas van primero**: así
+  `papaya` no cae en la tabla de `papa`.
 - Los días de clima vienen de Open-Meteo (`diasRecientes`, con `past_days`).
 - Si falta el clima de algún día, se estima con una media de respaldo y el
   resultado se marca **"estimado"** en la tarjeta (nunca miente).
@@ -426,6 +431,11 @@ severa, lluvia ≥ 100 mm en 3 días, viento ≥ 60 km/h), con
   ahora mismo (o dice "sin alertas críticas").
 - **Al abrir el jardín** se revisa el clima de hoy: si hay algo crítico, llega
   la notificación.
+- **Recordatorios programados de riego**: cada cultivo con el suelo seco deja
+  un aviso programado para las **7:00** (`zonedSchedule` en modo *inexacto*, que
+  no exige el permiso de alarmas exactas) y se cancela en cuanto se riega. En
+  la ficha también está el botón **“Recordarme regar”** para ponerlo o
+  quitarlo a mano.
 - **Cooldown lógico**: `firmaDe` + `tocaAvisar` evitan repetir el mismo aviso
   antes de **12 h** (pero si cambia el peligro, avisa igual). Todo probado sin
   plugin en `test/notificaciones_service_test.dart`.

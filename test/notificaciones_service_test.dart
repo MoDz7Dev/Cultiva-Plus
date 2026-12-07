@@ -84,6 +84,45 @@ void main() {
     );
   });
 
+  test('proximaManana da hoy si aún no son las 7 y mañana si ya pasaron', () {
+    // Antes de las 7: el recordatorio es hoy mismo.
+    expect(
+      NotificacionesService.proximaManana(DateTime(2026, 6, 12, 6, 30)),
+      DateTime(2026, 6, 12, 7),
+    );
+
+    // Justo a las 7 (o después): pasa a mañana.
+    expect(
+      NotificacionesService.proximaManana(DateTime(2026, 6, 12, 7)),
+      DateTime(2026, 6, 13, 7),
+    );
+    expect(
+      NotificacionesService.proximaManana(DateTime(2026, 6, 12, 23, 59)),
+      DateTime(2026, 6, 13, 7),
+    );
+
+    // Cambio de mes/año, para no confiar en el calendario.
+    expect(
+      NotificacionesService.proximaManana(DateTime(2026, 12, 31, 20)),
+      DateTime(2027, 1, 1, 7),
+    );
+  });
+
+  test('idDe es estable y distinto por cultivo', () {
+    expect(
+      NotificacionesService.idDe('maiz-1'),
+      NotificacionesService.idDe('maiz-1'),
+    );
+    expect(
+      NotificacionesService.idDe('maiz-1'),
+      isNot(NotificacionesService.idDe('maiz-2')),
+    );
+    expect(
+      NotificacionesService.idDe('maiz-1', base: 5000),
+      greaterThanOrEqualTo(5000),
+    );
+  });
+
   test('sin permiso no avisa ni toca el sistema', () async {
     final avisos = NotificacionesService(reloj: () => DateTime(2026, 6, 12));
 
