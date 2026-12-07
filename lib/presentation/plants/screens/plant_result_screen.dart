@@ -4,7 +4,7 @@ import 'package:cultiva_plus/config/theme/app_theme.dart';
 import 'package:cultiva_plus/data/models/cultivo.dart';
 import 'package:cultiva_plus/data/models/plant_identification.dart';
 import 'package:cultiva_plus/data/services/cultivo_repositorio.dart';
-import 'package:cultiva_plus/data/services/analisis_vegetacion.dart';
+import 'package:cultiva_plus/data/services/analisis_foto.dart';
 import 'package:cultiva_plus/presentation/plants/models/planta_3d_spec.dart';
 import 'package:cultiva_plus/presentation/plants/widgets/planta_3d_card.dart';
 import 'package:cultiva_plus/presentation/plants/widgets/salud_de_foto.dart';

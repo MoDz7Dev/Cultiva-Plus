@@ -220,7 +220,7 @@ lib/
   data/models/clima_diario.dart                    # día de clima (Tmax/Tmin/lluvia)
   data/services/cultivo_repositorio.dart           # guardar/listar/borrar cultivos
   data/services/motor_crecimiento.dart            # grados día (GDD) + etapas fenológicas
-  data/services/analisis_vegetacion.dart          # visión propia: cobertura verde + GLI/VARI
+  data/services/analisis_foto.dart                # visión propia: cobertura verde + GLI/VARI
   data/services/lector_archivo*.dart              # leer la foto sin romper la web
   data/services/demo_seed.dart                    # jardín de ejemplo para exponer
   presentation/plants/widgets/salud_de_foto.dart   # tarjeta "Salud por foto"
@@ -241,7 +241,7 @@ test/
   cultivo_repositorio_test.dart                    # persistencia (memoria + prefs)
   mi_jardin_test.dart                              # pantalla Mi jardín
   demo_seed_test.dart                              # jardín de ejemplo
-  analisis_vegetacion_test.dart                    # visión propia con imágenes sintéticas
+  analisis_foto_test.dart                          # visión propia con imágenes sintéticas
 android/  ios/  web/                               # proyectos nativos
 backend/                                           # API FastAPI (Pl@ntNet + Trefle)
 ```

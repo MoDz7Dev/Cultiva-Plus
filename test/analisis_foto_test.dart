@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:cultiva_plus/data/services/analisis_vegetacion.dart';
+import 'package:cultiva_plus/data/services/analisis_foto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 

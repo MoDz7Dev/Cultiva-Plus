@@ -1,5 +1,5 @@
 import 'package:cultiva_plus/data/models/plant_identification.dart';
-import 'package:cultiva_plus/data/services/analisis_vegetacion.dart';
+import 'package:cultiva_plus/data/services/analisis_foto.dart';
 import 'package:cultiva_plus/presentation/plants/models/planta_3d_spec.dart';
 
 /// ─── Un cultivo del jardín del usuario ────────────────────────────────

@@ -1,5 +1,5 @@
 import 'package:cultiva_plus/config/theme/app_colors.dart';
-import 'package:cultiva_plus/data/services/analisis_vegetacion.dart';
+import 'package:cultiva_plus/data/services/analisis_foto.dart';
 import 'package:flutter/material.dart';
 
 /// ─── Salud del cultivo medida en la foto ──────────────────────────────
