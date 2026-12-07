@@ -19,9 +19,9 @@
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="true">
-        <!-- 3D: habilita Flutter GPU (lo usa el paquete `flutter_scene`).
-             Sin esto el visor no dibuja NADA en release; en debug hay que
-             pasar `flutter run --enable-flutter-gpu`. -->
+        <!-- 3D: habilita Flutter GPU (lo usa el paquete flutter_scene).
+             Sin esto el visor no dibuja nada en release. En debug hay que
+             pasar el flag "enable flutter gpu" al ejecutar la app. -->
         <meta-data
             android:name="io.flutter.embedding.android.EnableFlutterGPU"
             android:value="true" />
